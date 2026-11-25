@@ -1,5 +1,15 @@
 """Robot time parameterization algorithms behind one API, with visualization."""
 
+from timeparam.algorithms import (
+    ConvexOptimization,
+    IterativeParabolicTimeParameterization,
+    IterativeSplineParameterization,
+    NumericalIntegration,
+    ReachabilityAnalysis,
+    RuckigWaypoints,
+    TimeOptimalTrajectoryGeneration,
+    ToppraLibrary,
+)
 from timeparam.analysis import LimitUsage, compute_limit_usage
 from timeparam.limits import KinematicLimits
 from timeparam.path import CircularBlendPath, GeometricPath, SplinePath
@@ -8,14 +18,22 @@ from timeparam.trajectory import PhaseProfile, Trajectory, TrajectorySamples
 
 __all__ = [
     "CircularBlendPath",
+    "ConvexOptimization",
     "GeometricPath",
+    "IterativeParabolicTimeParameterization",
+    "IterativeSplineParameterization",
     "KinematicLimits",
     "LimitUsage",
+    "NumericalIntegration",
     "ParameterizationResult",
     "PhaseProfile",
     "Problem",
+    "ReachabilityAnalysis",
+    "RuckigWaypoints",
     "SplinePath",
+    "TimeOptimalTrajectoryGeneration",
     "TimeParameterizer",
+    "ToppraLibrary",
     "Trajectory",
     "TrajectorySamples",
     "compute_limit_usage",
