@@ -135,6 +135,9 @@ The proofs have limits worth knowing:
   distance. ISP's default `add_points` option moves two waypoints in every
   iteration, and for some segment durations the moved points land far
   outside the original waypoints, so the assumption is not proved for it.
+  A random search with hill climbing over 41,701 inputs found no input on
+  which the loop runs forever: the slowest one stopped after 1,624
+  iterations.
 - TOPP-RA's Theorem 3 is proved in discrete form. The paper's geometric
   bound `ε = O(Δ)` on the strip near a zero-inertia point is an assumption
   of the theorem, and the loss bound needs speeds of at least `m` wherever
