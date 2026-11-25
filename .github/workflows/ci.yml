@@ -34,6 +34,17 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  lean-proofs:
+    name: Lean proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Lean project
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

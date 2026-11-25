@@ -21,3 +21,6 @@ venv/
 
 # OS / editor
 .DS_Store
+
+# Lean build output
+lean/.lake/

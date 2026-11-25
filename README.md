@@ -4,11 +4,12 @@ This repository explains the time parameterization problem for robot motion:
 how to turn a geometric path into a trajectory that respects velocity,
 acceleration, jerk, and torque limits.
 
-It has two parts:
+It has three parts:
 
 - [A survey of the problem and the methods](docs/survey.md).
 - `timeparam`, a Python library that runs the main algorithms behind one API
   and plots their results side by side.
+- [Lean 4 proofs](#lean-proofs) of claims that the methods rely on.
 
 ## The `timeparam` library
 
@@ -93,6 +94,29 @@ Things to notice:
 ![Phase plane](docs/images/phase_plane.png)
 ![Joint profiles](docs/images/joint_profiles.png)
 ![Timing summary](docs/images/timing_summary.png)
+
+## Lean proofs
+
+The `lean/` directory proves claims behind the methods with Lean 4 and
+Mathlib. The proofs work over the real numbers. They verify the mathematics,
+not the Python code or its floating-point arithmetic.
+
+| File | Claim |
+| --- | --- |
+| `IntervalTime.lean` | At constant path acceleration, an interval of length `Δ` takes `2Δ / (v₀ + v₁)` seconds. |
+| `Convexity.lean` | The total travel time is convex in the squared path speeds, so the program of Verscheure et al. (2009) is convex. |
+| `QuinticOvershoot.lean` | A quintic segment whose end states satisfy the velocity and acceleration limits can exceed the acceleration limit between them, as IPTP's output does. |
+
+`tests/test_lean_counterexample.py` checks that the library's quintic
+interpolation produces the same polynomial as the Lean counterexample.
+
+Build the proofs with [elan](https://github.com/leanprover/elan) installed:
+
+```bash
+cd lean
+lake exe cache get
+lake build
+```
 
 ## Development
 
