@@ -4,3 +4,4 @@ public import TimeParam.IntervalTime
 public import TimeParam.Convexity
 public import TimeParam.QuinticOvershoot
 public import TimeParam.Reachability
+public import TimeParam.PolytopeStages
