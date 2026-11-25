@@ -135,6 +135,16 @@ def test_time_optimal_methods_should_agree_with_reachability_analysis(case):
     )
 
 
+@pytest.mark.parametrize("interval_count", [50, 100, 400])
+def test_greedy_pass_should_never_beat_convex_program(interval_count):
+    # Both solve the same discretized problem. The convex program is a global
+    # optimum (lean/TimeParam/Convexity.lean). The greedy pass can lose near
+    # zero-inertia points (lean/TimeParam/GreedyCounterexample.lean).
+    greedy = ReachabilityAnalysis(interval_count).parameterize(CURVED_PROBLEM)
+    convex = ConvexOptimization(interval_count).parameterize(CURVED_PROBLEM)
+    assert greedy.trajectory.duration >= convex.trajectory.duration - 1e-6
+
+
 def test_ruckig_should_respect_jerk_limits():
     result = RuckigWaypoints().parameterize(CURVED_PROBLEM)
     usage = compute_limit_usage(result.trajectory, LIMITS)

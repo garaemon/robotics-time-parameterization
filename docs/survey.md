@@ -277,6 +277,13 @@ problem with state $x_i$ and control $u_i$:
 
 - Discretization makes the result approximately optimal, as with convex
   optimization.
+- The greedy forward pass is optimal even for the discretized problem only
+  under a condition on the step size. Theorem 2 of the paper proves optimality
+  for small steps when the path has no zero-inertia points, where some
+  $\partial q_j/\partial s$ crosses zero. Theorem 3 bounds the extra time by
+  $O(\Delta)$ when the path has them. The [Lean proofs](../README.md#lean-proofs)
+  in this repository formalize the condition and give a two-stage instance
+  where the greedy pass is not optimal.
 - Does not support jerk limits directly.
 
 **Implementations:**

@@ -113,6 +113,12 @@ not the Python code or its floating-point arithmetic.
 `tests/test_lean_counterexample.py` checks that the library's quintic
 interpolation produces the same polynomial as the Lean counterexample.
 
+The step condition of `PolytopeStages.lean` does not hold on the example
+problem. It fails on 12 of 400 intervals, all next to the three zero-inertia
+points where some joint's `∂q/∂s` crosses zero. The TOPP-RA paper bounds the
+resulting loss by `O(Δ)`. On the example the greedy pass is `4e-5` s slower
+than the convex program with 100 intervals and matches it with 400.
+
 Build the proofs with [elan](https://github.com/leanprover/elan) installed:
 
 ```bash
