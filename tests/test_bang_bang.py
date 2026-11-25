@@ -84,3 +84,32 @@ def test_ruckig_should_attain_velocity_and_acceleration_saturated_bound():
     duration = compute_ruckig_duration(velocity, acceleration, jerk)
 
     assert duration == pytest.approx(expected, rel=1e-6)
+
+
+def test_synchronized_ruckig_should_take_slowest_joint_duration():
+    # lean/TimeParam/Synchronization.lean, synchronized_optimal.
+    start, end = np.array([0.0, 0.5, -1.0]), np.array([1.5, -1.0, 0.2])
+    limits = {
+        "velocity": np.array([0.8, 1.5, 0.6]),
+        "acceleration": np.array([2.0, 1.0, 3.0]),
+        "jerk": np.array([10.0, 30.0, 5.0]),
+    }
+    joint_durations = [
+        RuckigWaypoints()
+        .parameterize(
+            Problem(
+                waypoints=np.array([[start[k]], [end[k]]]),
+                limits=KinematicLimits(
+                    **{name: values[[k]] for name, values in limits.items()}
+                ),
+            )
+        )
+        .trajectory.duration
+        for k in range(3)
+    ]
+
+    synchronized = RuckigWaypoints().parameterize(
+        Problem(waypoints=np.stack([start, end]), limits=KinematicLimits(**limits))
+    )
+
+    assert synchronized.trajectory.duration == pytest.approx(max(joint_durations))
