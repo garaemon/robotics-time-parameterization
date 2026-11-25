@@ -9,3 +9,4 @@ public import TimeParam.GreedyCounterexample
 public import TimeParam.TotgBlend
 public import TimeParam.NumericalIntegration
 public import TimeParam.BangBang
+public import TimeParam.TimeScaling
