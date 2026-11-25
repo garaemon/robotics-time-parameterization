@@ -112,24 +112,31 @@ proof to the Python code.
 | | For polytopic stages, that condition holds when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. | `PolytopeStages.lean` | |
 | | Without the condition, the greedy pass can lose: a two-stage instance takes `75/56` instead of the greedy `3/2`. | `GreedyCounterexample.lean` | `test_greedy_pass_should_never_beat_convex_program` |
 | Convex optimization | The travel time is convex in the squared path speeds. The second-order cone relaxation `c² ≤ x` has the same optimum. | `Convexity.lean` | |
-| Numerical integration | With state-independent acceleration bounds, the lower envelope of the curves integrated from every MVC point is feasible and dominates every feasible profile, so it is time-optimal. | `NumericalIntegration.lean` | |
+| Numerical integration | The lower envelope of the curves integrated forward and backward from every MVC point is feasible and dominates every feasible profile, so it is time-optimal. With state-dependent bounds this needs the fastest successor to be monotone in the state, as TOPP-RA's greedy pass does. | `NumericalIntegration.lean` | |
 | | Moving `D` from rest to rest with `\|ẍ\| ≤ A` takes at least `2 √(D / A)`. | `BangBang.lean` | `tests/test_bang_bang.py` |
 | TOTG | The circular blend starts and ends on its circle, tangent to both segments. Its distance to the corner is `ℓ (1 - cos θ) / sin θ`, so MoveIt's blend distance keeps the path within `max_deviation`. | `TotgBlend.lean` | `tests/test_blend_geometry.py` |
 | IPTP | Velocity-limited durations keep every segment velocity within its limit. Stretching a segment by `1.01` always terminates. | `Iptp.lean` | |
 | | The motion between waypoints is not bounded: a quintic segment with limits met at both ends reaches 1.44 times the acceleration limit inside. | `QuinticOvershoot.lean` | `tests/test_lean_counterexample.py` |
 | ISP | Scaling time by `λ` divides velocities by `λ` and accelerations by `λ²`, so ISP's global factor brings every knot within its limits. A cubic segment's acceleration peaks at a knot, so the acceleration limit holds on the whole spline. | `TimeScaling.lean` | `tests/test_time_scaling.py` |
-| Ruckig | Moving `D` from rest to rest with zero end accelerations and `\|x⃛\| ≤ J` takes at least `(32 D / J)^{1/3}`. Ruckig attains this bound when the other limits are inactive. | `BangBang.lean` | `tests/test_bang_bang.py` |
+| | The clamped spline system has exactly one solution. | `SplineSystem.lean` | `tests/test_time_scaling.py` |
+| | The stretching loop terminates when the waypoints stay within a bounded distance. | `IspTermination.lean` | |
+| Ruckig | Moving `D` from rest to rest with zero end accelerations and `\|x⃛\| ≤ J` takes at least `(32 D / J)^{1/3}`. | `BangBang.lean` | `tests/test_bang_bang.py` |
+| | With active limits, no motion beats the seven-phase profile: `D ≤ A T²/4 - A² T/(2J)` with `A` saturated, `D ≤ V (T - 2 √(V/J))` with `V` saturated, and `D ≤ V (T - V/A - A/J)` with both. Ruckig attains every bound. | `RestToRest.lean` | `tests/test_bang_bang.py` |
+| | Synchronized joints take the longest of the shortest single-joint durations, because a slower motion stays within the limits. | `Synchronization.lean` | `tests/test_bang_bang.py` |
 
 The proofs have limits worth knowing:
 
-- Numerical integration is proved only with state-independent acceleration
-  bounds. The library's implementation handles bounds that depend on `x`.
-- The bang-bang bounds cover one joint moving from rest to rest. Ruckig's
-  optimality with active velocity or acceleration limits, and with multiple
-  synchronized joints, is not proved.
-- ISP's convergence loop and the uniqueness of the clamped spline are not
-  proved. The test checks that refitting with scaled durations scales the
-  knot derivatives as the theorem predicts.
+- Ruckig is proved optimal for rest-to-rest motion. Motions that start or end
+  with nonzero velocity or acceleration are not covered. The bounds show that
+  no motion is faster; the tests, not Lean, show that Ruckig's profile
+  attains them.
+- ISP's termination assumes that the waypoints stay within a bounded
+  distance. ISP's default `add_points` option moves two waypoints in every
+  iteration, and for some segment durations the moved points land far
+  outside the original waypoints, so the assumption is not proved for it.
+- TOPP-RA's suboptimality near zero-inertia points, Theorem 3 of the paper,
+  is not proved. The test `test_greedy_pass_should_never_beat_convex_program`
+  measures it on the example problem instead.
 
 The step condition of `PolytopeStages.lean` does not hold on the example
 problem. It fails on 12 of 400 intervals, all next to the three zero-inertia
