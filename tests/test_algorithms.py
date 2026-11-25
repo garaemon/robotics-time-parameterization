@@ -145,6 +145,16 @@ def test_greedy_pass_should_never_beat_convex_program(interval_count):
     assert greedy.trajectory.duration >= convex.trajectory.duration - 1e-6
 
 
+@pytest.mark.parametrize("interval_count", [25, 50, 100, 200])
+def test_greedy_loss_should_shrink_with_step(interval_count):
+    # lean/TimeParam/GreedyStability.lean bounds the loss by a constant times
+    # the step when monotonicity fails only near zero-inertia points.
+    greedy = ReachabilityAnalysis(interval_count).parameterize(CURVED_PROBLEM)
+    convex = ConvexOptimization(interval_count).parameterize(CURVED_PROBLEM)
+    loss = greedy.trajectory.duration - convex.trajectory.duration
+    assert loss <= 0.1 / interval_count
+
+
 def test_ruckig_should_respect_jerk_limits():
     result = RuckigWaypoints().parameterize(CURVED_PROBLEM)
     usage = compute_limit_usage(result.trajectory, LIMITS)

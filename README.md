@@ -111,6 +111,7 @@ proof to the Python code.
 | TOPP-RA (`ReachabilityAnalysis`, `ToppraLibrary`) | Convex admissible sets give interval controllable sets. A parameterization exists exactly when the start is controllable. The greedy forward pass is time-optimal when larger states never have smaller best successors. | `Reachability.lean` | |
 | | For polytopic stages, that condition holds when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. | `PolytopeStages.lean` | |
 | | Without the condition, the greedy pass can lose: a two-stage instance takes `75/56` instead of the greedy `3/2`. | `GreedyCounterexample.lean` | `test_greedy_pass_should_never_beat_convex_program` |
+| | Theorem 3 in discrete form: when monotonicity fails by at most `ε` on a few stages and errors grow by at most `1 + KΔ` per stage, the greedy pass loses at most `4 L exp(KL) ∑ε / m³` of travel time. With `ε = O(Δ)` the loss is `O(Δ)`. | `GreedyStability.lean` | `test_greedy_loss_should_shrink_with_step` |
 | Convex optimization | The travel time is convex in the squared path speeds. The second-order cone relaxation `c² ≤ x` has the same optimum. | `Convexity.lean` | |
 | Numerical integration | The lower envelope of the curves integrated forward and backward from every MVC point is feasible and dominates every feasible profile, so it is time-optimal. With state-dependent bounds this needs the fastest successor to be monotone in the state, as TOPP-RA's greedy pass does. | `NumericalIntegration.lean` | |
 | | Moving `D` from rest to rest with `\|ẍ\| ≤ A` takes at least `2 √(D / A)`. | `BangBang.lean` | `tests/test_bang_bang.py` |
@@ -134,9 +135,11 @@ The proofs have limits worth knowing:
   distance. ISP's default `add_points` option moves two waypoints in every
   iteration, and for some segment durations the moved points land far
   outside the original waypoints, so the assumption is not proved for it.
-- TOPP-RA's suboptimality near zero-inertia points, Theorem 3 of the paper,
-  is not proved. The test `test_greedy_pass_should_never_beat_convex_program`
-  measures it on the example problem instead.
+- TOPP-RA's Theorem 3 is proved in discrete form. The paper's geometric
+  bound `ε = O(Δ)` on the strip near a zero-inertia point is an assumption
+  of the theorem, and the loss bound needs speeds of at least `m` wherever
+  the error is positive. The test `test_greedy_loss_should_shrink_with_step`
+  measures the loss on a problem with zero-inertia points.
 
 The step condition of `PolytopeStages.lean` does not hold on the example
 problem. It fails on 12 of 400 intervals, all next to the three zero-inertia

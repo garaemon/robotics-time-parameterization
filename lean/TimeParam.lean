@@ -15,3 +15,4 @@ public import TimeParam.RestToRest
 public import TimeParam.Synchronization
 public import TimeParam.SplineSystem
 public import TimeParam.IspTermination
+public import TimeParam.GreedyStability
