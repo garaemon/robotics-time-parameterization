@@ -6,3 +6,4 @@ public import TimeParam.QuinticOvershoot
 public import TimeParam.Reachability
 public import TimeParam.PolytopeStages
 public import TimeParam.GreedyCounterexample
+public import TimeParam.TotgBlend

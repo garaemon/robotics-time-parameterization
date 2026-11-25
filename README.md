@@ -105,13 +105,18 @@ not the Python code or its floating-point arithmetic.
 | --- | --- |
 | `IntervalTime.lean` | At constant path acceleration, an interval of length `Δ` takes `2Δ / (v₀ + v₁)` seconds. |
 | `Convexity.lean` | The total travel time is convex in the squared path speeds, so the program of Verscheure et al. (2009) is convex. |
+| `TotgBlend.lean` | TOTG's circular blend starts and ends on its circle tangent to both segments, and its distance to the corner is `ℓ (1 - cos θ) / sin θ`, so MoveIt's choice of the blend distance `ℓ` keeps the path within `max_deviation`. |
 | `QuinticOvershoot.lean` | A quintic segment whose end states satisfy the velocity and acceleration limits can exceed the acceleration limit between them, as IPTP's output does. |
 | `Reachability.lean` | TOPP-RA on the discretized problem: convex admissible sets give interval controllable sets, a parameterization exists exactly when the start is controllable, and the greedy forward pass is time-optimal when larger states never have smaller best successors. |
 | `PolytopeStages.lean` | For polytopic stages, the greedy pass is optimal when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. |
 | `GreedyCounterexample.lean` | Without that condition, a two-stage instance has an admissible parameterization faster than the greedy one (`75/56` against `3/2`). |
 
-`tests/test_lean_counterexample.py` checks that the library's quintic
-interpolation produces the same polynomial as the Lean counterexample.
+Two tests tie the proofs to the Python code:
+
+- `tests/test_lean_counterexample.py` checks that the library's quintic
+  interpolation produces the same polynomial as the Lean counterexample.
+- `tests/test_blend_geometry.py` checks that `build_corner_arc` ends tangent
+  to the outgoing segment and passes the corner at the proved distance.
 
 The step condition of `PolytopeStages.lean` does not hold on the example
 problem. It fails on 12 of 400 intervals, all next to the three zero-inertia
