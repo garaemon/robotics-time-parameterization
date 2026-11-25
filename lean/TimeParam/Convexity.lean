@@ -129,6 +129,46 @@ theorem convexOn_travelTime {n : ℕ} {steps : Fin n → ℝ}
     (fun x hx => ?_) (convex_gridDomain n)
   simpa [intervalEnds] using hx i
 
+/-! ### The second-order cone relaxation
+
+`solve_time_optimal_program` does not minimize `travelTime` directly. It adds
+auxiliary speeds `c_i` with the cone constraints `0 ≤ c_i` and
+`c_i² ≤ x_i`, and minimizes `∑ i, 2 Δ_i / (c_i + c_{i+1})`. The relaxation
+loses nothing: every relaxed point costs at least the true travel time of its
+`x`, and `c = √x` attains it.
+-/
+
+/-- The objective of the second-order cone program. -/
+noncomputable def relaxedTravelTime (n : ℕ) (steps : Fin n → ℝ)
+    (c : Fin (n + 1) → ℝ) : ℝ :=
+  ∑ i, 2 * steps i / (c i.castSucc + c i.succ)
+
+theorem travelTime_le_relaxedTravelTime {n : ℕ} {steps : Fin n → ℝ}
+    (h_steps : ∀ i, 0 ≤ steps i) {x c : Fin (n + 1) → ℝ}
+    (h_cone : ∀ j, 0 ≤ c j ∧ c j ^ 2 ≤ x j)
+    (h_moving : ∀ i : Fin n, 0 < c i.castSucc + c i.succ) :
+    travelTime n steps x ≤ relaxedTravelTime n steps c := by
+  have h_below_sqrt : ∀ j, c j ≤ √(x j) := fun j =>
+    (Real.le_sqrt (h_cone j).1 ((sq_nonneg _).trans (h_cone j).2)).mpr (h_cone j).2
+  refine Finset.sum_le_sum fun i _ => ?_
+  exact div_le_div_of_nonneg_left (mul_nonneg zero_le_two (h_steps i)) (h_moving i)
+    (add_le_add (h_below_sqrt _) (h_below_sqrt _))
+
+theorem relaxedTravelTime_sqrt (n : ℕ) (steps : Fin n → ℝ) (x : Fin (n + 1) → ℝ) :
+    relaxedTravelTime n steps (fun j => √(x j)) = travelTime n steps x := rfl
+
+/-- The relaxed program and the original one have the same optimal value:
+replacing `c` by `√x` keeps the point feasible and never costs more. -/
+theorem relaxation_exact {n : ℕ} {steps : Fin n → ℝ} (h_steps : ∀ i, 0 ≤ steps i)
+    {x c : Fin (n + 1) → ℝ} (h_cone : ∀ j, 0 ≤ c j ∧ c j ^ 2 ≤ x j)
+    (h_moving : ∀ i : Fin n, 0 < c i.castSucc + c i.succ) :
+    (∀ j, 0 ≤ √(x j) ∧ √(x j) ^ 2 ≤ x j) ∧
+      relaxedTravelTime n steps (fun j => √(x j)) ≤ relaxedTravelTime n steps c := by
+  refine ⟨fun j => ⟨Real.sqrt_nonneg _, ?_⟩, ?_⟩
+  · rw [Real.sq_sqrt ((sq_nonneg _).trans (h_cone j).2)]
+  · rw [relaxedTravelTime_sqrt]
+    exact travelTime_le_relaxedTravelTime h_steps h_cone h_moving
+
 end TimeParam
 
 end
