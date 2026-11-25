@@ -43,3 +43,44 @@ def test_ruckig_should_attain_jerk_bound():
     duration = RuckigWaypoints().parameterize(problem).trajectory.duration
 
     assert duration == pytest.approx(np.cbrt(32 * DISTANCE / jerk), rel=1e-6)
+
+
+def compute_ruckig_duration(velocity: float, acceleration: float, jerk: float) -> float:
+    problem = Problem(
+        waypoints=np.array([[0.0], [DISTANCE]]),
+        limits=KinematicLimits(
+            velocity=[velocity], acceleration=[acceleration], jerk=[jerk]
+        ),
+    )
+    return RuckigWaypoints().parameterize(problem).trajectory.duration
+
+
+def test_ruckig_should_attain_acceleration_saturated_bound():
+    # lean/TimeParam/RestToRest.lean, displacement_le_acceleration_form.
+    acceleration, jerk = 1.0, 10.0
+    ratio = acceleration / jerk
+    expected = ratio + np.sqrt(ratio**2 + 4 * DISTANCE / acceleration)
+
+    duration = compute_ruckig_duration(INACTIVE_LIMIT, acceleration, jerk)
+
+    assert duration == pytest.approx(expected, rel=1e-6)
+
+
+def test_ruckig_should_attain_velocity_saturated_bound():
+    # lean/TimeParam/RestToRest.lean, displacement_le_velocity_form.
+    velocity, jerk = 0.5, 10.0
+    expected = DISTANCE / velocity + 2 * np.sqrt(velocity / jerk)
+
+    duration = compute_ruckig_duration(velocity, INACTIVE_LIMIT, jerk)
+
+    assert duration == pytest.approx(expected, rel=1e-6)
+
+
+def test_ruckig_should_attain_velocity_and_acceleration_saturated_bound():
+    # lean/TimeParam/RestToRest.lean, displacement_le_velocity_acceleration_form.
+    velocity, acceleration, jerk = 0.5, 1.0, 10.0
+    expected = DISTANCE / velocity + velocity / acceleration + acceleration / jerk
+
+    duration = compute_ruckig_duration(velocity, acceleration, jerk)
+
+    assert duration == pytest.approx(expected, rel=1e-6)
