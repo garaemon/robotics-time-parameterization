@@ -108,6 +108,7 @@ not the Python code or its floating-point arithmetic.
 | `QuinticOvershoot.lean` | A quintic segment whose end states satisfy the velocity and acceleration limits can exceed the acceleration limit between them, as IPTP's output does. |
 | `Reachability.lean` | TOPP-RA on the discretized problem: convex admissible sets give interval controllable sets, a parameterization exists exactly when the start is controllable, and the greedy forward pass is time-optimal when larger states never have smaller best successors. |
 | `PolytopeStages.lean` | For polytopic stages, the greedy pass is optimal when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. |
+| `GreedyCounterexample.lean` | Without that condition, a two-stage instance has an admissible parameterization faster than the greedy one (`75/56` against `3/2`). |
 
 `tests/test_lean_counterexample.py` checks that the library's quintic
 interpolation produces the same polynomial as the Lean counterexample.
