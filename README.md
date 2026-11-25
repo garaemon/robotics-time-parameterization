@@ -101,22 +101,35 @@ The `lean/` directory proves claims behind the methods with Lean 4 and
 Mathlib. The proofs work over the real numbers. They verify the mathematics,
 not the Python code or its floating-point arithmetic.
 
-| File | Claim |
-| --- | --- |
-| `IntervalTime.lean` | At constant path acceleration, an interval of length `Δ` takes `2Δ / (v₀ + v₁)` seconds. |
-| `Convexity.lean` | The total travel time is convex in the squared path speeds, so the program of Verscheure et al. (2009) is convex. |
-| `TotgBlend.lean` | TOTG's circular blend starts and ends on its circle tangent to both segments, and its distance to the corner is `ℓ (1 - cos θ) / sin θ`, so MoveIt's choice of the blend distance `ℓ` keeps the path within `max_deviation`. |
-| `QuinticOvershoot.lean` | A quintic segment whose end states satisfy the velocity and acceleration limits can exceed the acceleration limit between them, as IPTP's output does. |
-| `Reachability.lean` | TOPP-RA on the discretized problem: convex admissible sets give interval controllable sets, a parameterization exists exactly when the start is controllable, and the greedy forward pass is time-optimal when larger states never have smaller best successors. |
-| `PolytopeStages.lean` | For polytopic stages, the greedy pass is optimal when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. |
-| `GreedyCounterexample.lean` | Without that condition, a two-stage instance has an admissible parameterization faster than the greedy one (`75/56` against `3/2`). |
+Every algorithm in the library has its core claims proved. Each row names the
+file under `lean/TimeParam/` and, where one exists, the test that ties the
+proof to the Python code.
 
-Two tests tie the proofs to the Python code:
+| Algorithm | Proved claims | Lean file | Test |
+| --- | --- | --- | --- |
+| All path-based methods | At constant path acceleration, an interval of length `Δ` takes `2Δ / (v₀ + v₁)` seconds. | `IntervalTime.lean` | |
+| TOPP-RA (`ReachabilityAnalysis`, `ToppraLibrary`) | Convex admissible sets give interval controllable sets. A parameterization exists exactly when the start is controllable. The greedy forward pass is time-optimal when larger states never have smaller best successors. | `Reachability.lean` | |
+| | For polytopic stages, that condition holds when every constraint `a u + b x ≤ c` with `a > 0` satisfies `2Δb ≤ a`. | `PolytopeStages.lean` | |
+| | Without the condition, the greedy pass can lose: a two-stage instance takes `75/56` instead of the greedy `3/2`. | `GreedyCounterexample.lean` | `test_greedy_pass_should_never_beat_convex_program` |
+| Convex optimization | The travel time is convex in the squared path speeds. The second-order cone relaxation `c² ≤ x` has the same optimum. | `Convexity.lean` | |
+| Numerical integration | With state-independent acceleration bounds, the lower envelope of the curves integrated from every MVC point is feasible and dominates every feasible profile, so it is time-optimal. | `NumericalIntegration.lean` | |
+| | Moving `D` from rest to rest with `\|ẍ\| ≤ A` takes at least `2 √(D / A)`. | `BangBang.lean` | `tests/test_bang_bang.py` |
+| TOTG | The circular blend starts and ends on its circle, tangent to both segments. Its distance to the corner is `ℓ (1 - cos θ) / sin θ`, so MoveIt's blend distance keeps the path within `max_deviation`. | `TotgBlend.lean` | `tests/test_blend_geometry.py` |
+| IPTP | Velocity-limited durations keep every segment velocity within its limit. Stretching a segment by `1.01` always terminates. | `Iptp.lean` | |
+| | The motion between waypoints is not bounded: a quintic segment with limits met at both ends reaches 1.44 times the acceleration limit inside. | `QuinticOvershoot.lean` | `tests/test_lean_counterexample.py` |
+| ISP | Scaling time by `λ` divides velocities by `λ` and accelerations by `λ²`, so ISP's global factor brings every knot within its limits. A cubic segment's acceleration peaks at a knot, so the acceleration limit holds on the whole spline. | `TimeScaling.lean` | `tests/test_time_scaling.py` |
+| Ruckig | Moving `D` from rest to rest with zero end accelerations and `\|x⃛\| ≤ J` takes at least `(32 D / J)^{1/3}`. Ruckig attains this bound when the other limits are inactive. | `BangBang.lean` | `tests/test_bang_bang.py` |
 
-- `tests/test_lean_counterexample.py` checks that the library's quintic
-  interpolation produces the same polynomial as the Lean counterexample.
-- `tests/test_blend_geometry.py` checks that `build_corner_arc` ends tangent
-  to the outgoing segment and passes the corner at the proved distance.
+The proofs have limits worth knowing:
+
+- Numerical integration is proved only with state-independent acceleration
+  bounds. The library's implementation handles bounds that depend on `x`.
+- The bang-bang bounds cover one joint moving from rest to rest. Ruckig's
+  optimality with active velocity or acceleration limits, and with multiple
+  synchronized joints, is not proved.
+- ISP's convergence loop and the uniqueness of the clamped spline are not
+  proved. The test checks that refitting with scaled durations scales the
+  knot derivatives as the theorem predicts.
 
 The step condition of `PolytopeStages.lean` does not hold on the example
 problem. It fails on 12 of 400 intervals, all next to the three zero-inertia
