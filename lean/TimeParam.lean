@@ -13,3 +13,4 @@ public import TimeParam.TimeScaling
 public import TimeParam.Iptp
 public import TimeParam.RestToRest
 public import TimeParam.Synchronization
+public import TimeParam.SplineSystem
