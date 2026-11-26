@@ -1,0 +1,540 @@
+/** Wires the controls, the planner, the 3D view, and the charts together. */
+
+import { computeChainFrames } from './robots/kinematics';
+import { computeChainOffsets, ROBOT_MODELS, type RobotModel } from './robots/models';
+import { ScenarioController } from './scenario/controller';
+import {
+  buildFigureEightTargets,
+  DEFAULT_FIGURE_EIGHT,
+  type FigureEightSettings,
+  type FigureEightTargets,
+} from './scenario/figureEight';
+import { computeTimelineMetrics, type TimelineMetrics } from './scenario/metrics';
+import { computeFinishTime, sampleTimeline, type Timeline } from './scenario/timeline';
+import { createWorkerPlanner } from './scenario/workerPlanner';
+import { buildAlgorithms } from './timeparam';
+import { at } from './timeparam/vector';
+import { drawPhasePlane, renderBarChart, TimeChart, type BarChartSpec } from './view/charts';
+import { ALGORITHM_NOTES, SERIES_COLORS } from './view/palette';
+import { SceneView, type HandTrace, type ViewMode } from './view/sceneView';
+
+type ScenarioMode = 'rest' | 'moving';
+
+/** In the moving scenario, the target first jumps at this scenario time (s). */
+const SCRIPTED_SWITCH_TIME = 1.5;
+const AUTO_MOVE_INTERVAL = 2.5;
+/** Pause at the end before the playback loops (s). */
+const LOOP_PAUSE = 1.0;
+const TRACE_RATE = 50;
+const CHART_RATE = 100;
+
+const NAMES = buildAlgorithms({ intervalCount: 1, waypointSampleCount: 4 }).map(
+  (algorithm) => algorithm.name,
+);
+const SHORT_NAMES = ALGORITHM_NOTES.map((note) => note.shortName);
+
+function getElement<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (element === null) {
+    throw new Error(`missing element #${id}`);
+  }
+  return element as T;
+}
+
+function readRadio(name: string): string {
+  return document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '';
+}
+
+/** Returns a target that differs visibly from `settings`, for the scripted jump. */
+function shiftTarget(settings: FigureEightSettings): FigureEightSettings {
+  return {
+    ...settings,
+    offset: [settings.offset[0], settings.offset[1] + 0.06, settings.offset[2] + 0.08],
+    tilt: settings.tilt + 0.5,
+    width: settings.width * 0.8,
+  };
+}
+
+function pickBetween(lower: number, upper: number): number {
+  return lower + Math.random() * (upper - lower);
+}
+
+export class App {
+  private model: RobotModel = at(ROBOT_MODELS, 0);
+  private mode: ScenarioMode = 'rest';
+  private settings: FigureEightSettings = DEFAULT_FIGURE_EIGHT;
+  private targets: FigureEightTargets | undefined;
+  private previousTargets: FigureEightTargets | undefined;
+  private controller: ScenarioController | undefined;
+  private time = 0;
+  private playing = true;
+  private planning = false;
+  private speed = 1;
+  private scriptedSwitchPending = false;
+  private nextAutoMove = AUTO_MOVE_INTERVAL;
+  private lastFrame = performance.now();
+  private finishTime = 0;
+  private readonly visible = NAMES.map(() => true);
+  private readonly scene: SceneView;
+  private readonly charts: { velocity: TimeChart; acceleration: TimeChart; jerk: TimeChart };
+  private readonly planner = createWorkerPlanner(() => ({
+    intervalCount: Number(getElement<HTMLSelectElement>('interval-count').value),
+    waypointSampleCount: 50,
+  }));
+
+  constructor() {
+    this.scene = new SceneView(
+      getElement('viewport'),
+      getElement('tile-labels'),
+      SERIES_COLORS,
+      SHORT_NAMES,
+    );
+    this.charts = {
+      velocity: new TimeChart(getElement('chart-velocity'), 'rad/s'),
+      acceleration: new TimeChart(getElement('chart-acceleration'), 'rad/s²'),
+      jerk: new TimeChart(getElement('chart-jerk'), 'rad/s³'),
+    };
+    this.buildLegend();
+    this.buildNotes();
+    this.bindControls();
+  }
+
+  async start(): Promise<void> {
+    await this.resetScenario();
+    requestAnimationFrame((now) => this.tick(now));
+  }
+
+  /** Rebuilds the robot and plans from rest; the moving scenario arms its scripted jump. */
+  private async resetScenario(): Promise<void> {
+    this.model = ROBOT_MODELS.find((model) => model.id === readRadio('robot')) ?? this.model;
+    this.mode = readRadio('scenario') === 'moving' ? 'moving' : 'rest';
+    this.controller = new ScenarioController(this.model, NAMES.length, this.planner);
+    this.scene.setModel(this.model);
+    this.visible.forEach((visible, index) => this.scene.setVisible(index, visible));
+    this.populateJointSelect();
+    this.previousTargets = undefined;
+    this.targets = buildFigureEightTargets(this.model, this.settings);
+    this.time = 0;
+    this.nextAutoMove = AUTO_MOVE_INTERVAL;
+    this.scriptedSwitchPending = this.mode === 'moving';
+    getElement('scenario-hint').textContent =
+      this.mode === 'moving'
+        ? `The target jumps at ${SCRIPTED_SWITCH_TIME} s, and every algorithm replans from its own state. Move the target any time to replan again.`
+        : 'Every change of the target replans from rest at the home pose.';
+    await this.runPlanning(() =>
+      this.requireController().planFromRest(this.requireTargets().joints),
+    );
+  }
+
+  private requireController(): ScenarioController {
+    if (this.controller === undefined) {
+      throw new Error('the scenario has not started');
+    }
+    return this.controller;
+  }
+
+  private requireTargets(): FigureEightTargets {
+    if (this.targets === undefined) {
+      throw new Error('the targets have not been built');
+    }
+    return this.targets;
+  }
+
+  /** Applies a new target: replan from rest, or from the current states while moving. */
+  private async changeTarget(settings: FigureEightSettings): Promise<void> {
+    if (this.planning) {
+      return;
+    }
+    this.settings = settings;
+    this.previousTargets = this.targets;
+    this.targets = buildFigureEightTargets(this.model, settings);
+    const joints = this.targets.joints;
+    if (this.mode === 'rest') {
+      this.time = 0;
+      await this.runPlanning(() => this.requireController().planFromRest(joints));
+      return;
+    }
+    const replanTime = this.time;
+    await this.runPlanning(() => this.requireController().replanAt(replanTime, joints));
+  }
+
+  /** Freezes the clock while the worker plans, then refreshes every view. */
+  private async runPlanning(work: () => Promise<void>): Promise<void> {
+    this.planning = true;
+    const status = getElement('status');
+    status.hidden = false;
+    status.textContent = 'Planning...';
+    await work();
+    this.planning = false;
+    this.lastFrame = performance.now();
+    this.refreshViews();
+  }
+
+  private refreshViews(): void {
+    const timelines = this.requireController().getTimelines();
+    this.finishTime = Math.max(...timelines.map(computeFinishTime));
+    getElement<HTMLInputElement>('time').max = (this.finishTime + LOOP_PAUSE).toFixed(2);
+    this.scene.setTargets(this.requireTargets(), this.previousTargets);
+    this.scene.setTraces(timelines.map((timeline) => this.computeHandTrace(timeline)));
+    this.refreshCharts();
+    const metrics = timelines.map((timeline) =>
+      computeTimelineMetrics(timeline, this.model.limits),
+    );
+    this.renderSummary(metrics);
+    this.renderStatus(metrics);
+    this.refreshPhasePlane(timelines);
+  }
+
+  private computeHandTrace(timeline: Timeline): HandTrace {
+    const end = computeFinishTime(timeline);
+    const count = Math.max(1, Math.ceil(end * TRACE_RATE));
+    const times = Array.from({ length: count + 1 }, (_, index) =>
+      Math.min(index / TRACE_RATE, end),
+    );
+    const offsets = computeChainOffsets(this.model);
+    const states = times.map((time) => sampleTimeline(timeline, time).position);
+    return {
+      times,
+      chains: this.model.chains.map((chain, chainIndex) =>
+        states.map((joints) => {
+          const start = at(offsets, chainIndex);
+          return computeChainFrames(chain, joints.slice(start, start + chain.joints.length)).tool
+            .position;
+        }),
+      ),
+    };
+  }
+
+  private refreshCharts(): void {
+    const joint = Number(getElement<HTMLSelectElement>('joint').value);
+    const timelines = this.requireController().getTimelines();
+    const count = Math.ceil((this.finishTime + LOOP_PAUSE) * CHART_RATE);
+    const times = Array.from({ length: count + 1 }, (_, index) => index / CHART_RATE);
+    const states = timelines.map((timeline) => times.map((time) => sampleTimeline(timeline, time)));
+    const series = (pick: (index: number, stateIndex: number) => number | null) =>
+      states.map((_, index) => ({
+        label: at(SHORT_NAMES, index),
+        color: at(SERIES_COLORS, index),
+        values: times.map((__, stateIndex) => pick(index, stateIndex)),
+      }));
+    const { velocity, acceleration, jerk } = this.model.limits;
+    const jerkLimit = at(jerk ?? acceleration.map((value) => 10 * value), joint);
+    this.charts.velocity.setData({
+      times,
+      series: series((index, k) => at(at(at(states, index), k).velocity, joint)),
+      limit: at(velocity, joint),
+      range: 1.25 * at(velocity, joint),
+    });
+    this.charts.acceleration.setData({
+      times,
+      series: series((index, k) => at(at(at(states, index), k).acceleration, joint)),
+      limit: at(acceleration, joint),
+      range: 1.6 * at(acceleration, joint),
+    });
+    this.charts.jerk.setData({
+      times,
+      series: series((index, k) => {
+        if (k === 0) {
+          return null;
+        }
+        const row = at(states, index);
+        const change = at(at(row, k).acceleration, joint) - at(at(row, k - 1).acceleration, joint);
+        return Math.max(-3 * jerkLimit, Math.min(3 * jerkLimit, change * CHART_RATE));
+      }),
+      limit: jerkLimit,
+      range: 3.2 * jerkLimit,
+    });
+    this.visible.forEach((visible, index) => {
+      Object.values(this.charts).forEach((chart) => chart.setSeriesVisible(index, visible));
+    });
+    const replanTimes = [
+      ...new Set(
+        timelines.flatMap((timeline) => timeline.slice(1).map((segment) => segment.startTime)),
+      ),
+    ];
+    Object.values(this.charts).forEach((chart) => chart.setMarkers(replanTimes));
+  }
+
+  private refreshPhasePlane(timelines: readonly Timeline[]): void {
+    const curves = timelines.flatMap((timeline, index) => {
+      const profile = timeline.at(-1)?.plan.phaseProfile;
+      if (profile === undefined || !at(this.visible, index)) {
+        return [];
+      }
+      const length = at(profile.grid, profile.grid.length - 1);
+      return [
+        {
+          color: at(SERIES_COLORS, index),
+          positions: profile.grid.map((s) => s / length),
+          speeds: profile.squaredSpeeds.map((value) => Math.sqrt(Math.max(value, 0))),
+          ceiling: profile.maximumVelocityCurve.map((value) =>
+            value >= 0 ? Math.sqrt(value) : NaN,
+          ),
+        },
+      ];
+    });
+    drawPhasePlane(getElement<HTMLCanvasElement>('phase-plane'), curves);
+  }
+
+  private renderSummary(metrics: TimelineMetrics[]): void {
+    const rows = (pick: (metric: TimelineMetrics) => number | undefined) =>
+      metrics.map((metric, index) => ({
+        label: at(SHORT_NAMES, index),
+        color: at(SERIES_COLORS, index),
+        value: at(this.visible, index) ? pick(metric) : undefined,
+      }));
+    const specs: [string, BarChartSpec][] = [
+      [
+        'bar-finish',
+        { title: 'Time to finish', unit: 's', rows: rows((metric) => metric.finishTime) },
+      ],
+      [
+        'bar-compute',
+        {
+          title: 'Computation time (all plans)',
+          unit: 'ms',
+          digits: 1,
+          rows: rows((metric) => metric.computationTime),
+        },
+      ],
+      [
+        'bar-velocity',
+        {
+          title: 'Peak velocity / limit',
+          unit: '',
+          reference: 1,
+          rows: rows((metric) => metric.velocityUsage),
+        },
+      ],
+      [
+        'bar-acceleration',
+        {
+          title: 'Peak acceleration / limit',
+          unit: '',
+          reference: 1,
+          rows: rows((metric) => metric.accelerationUsage),
+        },
+      ],
+      [
+        'bar-jerk',
+        {
+          title: 'Peak jerk / limit (log scale)',
+          unit: '',
+          reference: 1,
+          logarithmic: true,
+          digits: 1,
+          rows: rows((metric) => metric.jerkUsage),
+        },
+      ],
+      [
+        'bar-jump',
+        {
+          title: 'Velocity jump at a replan',
+          unit: 'rad/s',
+          rows: rows((metric) => metric.velocityJump),
+        },
+      ],
+    ];
+    specs.forEach(([id, spec]) => renderBarChart(getElement(id), spec));
+  }
+
+  private renderStatus(metrics: TimelineMetrics[]): void {
+    const failures = metrics.flatMap((metric, index) =>
+      metric.errors.length === 0 ? [] : [`${at(SHORT_NAMES, index)}: ${at(metric.errors, 0)}`],
+    );
+    const status = getElement('status');
+    status.hidden = failures.length === 0;
+    status.textContent =
+      failures.length === 0 ? '' : `Failed, holding still. ${failures.join('; ')}`;
+  }
+
+  private tick(now: number): void {
+    const elapsed = Math.min((now - this.lastFrame) / 1000, 0.1);
+    this.lastFrame = now;
+    if (this.playing && !this.planning && this.controller !== undefined) {
+      this.advance(elapsed * this.speed);
+    }
+    this.drawFrame();
+    requestAnimationFrame((next) => this.tick(next));
+  }
+
+  /** Moves the clock forward and fires the scripted and automatic target changes. */
+  private advance(step: number): void {
+    const next = this.time + step;
+    if (this.scriptedSwitchPending && next >= SCRIPTED_SWITCH_TIME) {
+      this.scriptedSwitchPending = false;
+      this.time = SCRIPTED_SWITCH_TIME;
+      void this.changeTarget(shiftTarget(this.settings));
+      return;
+    }
+    const autoMove = getElement<HTMLInputElement>('auto-move').checked;
+    if (autoMove && next >= this.nextAutoMove) {
+      this.time = this.nextAutoMove;
+      this.nextAutoMove += AUTO_MOVE_INTERVAL;
+      void this.changeTarget(this.randomizeTarget());
+      return;
+    }
+    this.time = next;
+    if (!autoMove && this.time > this.finishTime + LOOP_PAUSE) {
+      this.time = 0;
+    }
+  }
+
+  private drawFrame(): void {
+    const timelines = this.controller?.getTimelines() ?? [];
+    if (timelines.length === 0) {
+      return;
+    }
+    const joints = timelines.map((timeline) => sampleTimeline(timeline, this.time).position);
+    this.scene.render(joints, this.time);
+    Object.values(this.charts).forEach((chart) => chart.setTime(this.time));
+    getElement<HTMLInputElement>('time').value = this.time.toFixed(2);
+    getElement('time-readout').textContent = `${this.time.toFixed(2)} s`;
+  }
+
+  /** Returns random target settings and shows them on the sliders. */
+  private randomizeTarget(): FigureEightSettings {
+    const settings: FigureEightSettings = {
+      ...this.settings,
+      offset: [pickBetween(-0.08, 0.05), pickBetween(-0.1, 0.1), pickBetween(-0.08, 0.1)],
+      width: pickBetween(0.15, 0.38),
+      height: pickBetween(0.08, 0.22),
+      tilt: pickBetween(-0.7, 0.7),
+    };
+    this.writeSliders(settings);
+    return settings;
+  }
+
+  private readSliders(): FigureEightSettings {
+    const read = (id: string): number => Number(getElement<HTMLInputElement>(id).value);
+    return {
+      offset: [read('offset-x'), read('offset-y'), read('offset-z')],
+      width: read('width'),
+      height: read('height'),
+      tilt: (read('tilt') * Math.PI) / 180,
+      waypointCount: read('waypoints'),
+    };
+  }
+
+  private writeSliders(settings: FigureEightSettings): void {
+    const write = (id: string, value: number): void => {
+      getElement<HTMLInputElement>(id).value = String(value);
+    };
+    write('offset-x', Number(settings.offset[0].toFixed(2)));
+    write('offset-y', Number(settings.offset[1].toFixed(2)));
+    write('offset-z', Number(settings.offset[2].toFixed(2)));
+    write('width', Number(settings.width.toFixed(2)));
+    write('height', Number(settings.height.toFixed(2)));
+    write('tilt', Math.round((settings.tilt * 180) / Math.PI / 5) * 5);
+    write('waypoints', settings.waypointCount);
+    this.updateSliderOutputs();
+  }
+
+  private updateSliderOutputs(): void {
+    document.querySelectorAll<HTMLLabelElement>('label.slider').forEach((label) => {
+      const input = label.querySelector('input');
+      const output = label.querySelector('output');
+      if (input !== null && output !== null) {
+        const suffix = input.id === 'tilt' ? '°' : input.id === 'waypoints' ? '' : ' m';
+        output.textContent = `${input.value}${suffix}`;
+      }
+    });
+  }
+
+  private bindControls(): void {
+    this.updateSliderOutputs();
+    document.querySelectorAll<HTMLInputElement>('label.slider input').forEach((input) => {
+      input.addEventListener('input', () => this.updateSliderOutputs());
+      input.addEventListener('change', () => void this.changeTarget(this.readSliders()));
+    });
+    getElement('move-target').addEventListener(
+      'click',
+      () => void this.changeTarget(this.randomizeTarget()),
+    );
+    getElement('reset').addEventListener('click', () => {
+      this.settings = DEFAULT_FIGURE_EIGHT;
+      this.writeSliders(this.settings);
+      void this.resetScenario();
+    });
+    document
+      .querySelectorAll<HTMLInputElement>('input[name="robot"], input[name="scenario"]')
+      .forEach((input) => input.addEventListener('change', () => void this.resetScenario()));
+    getElement<HTMLSelectElement>('interval-count').addEventListener(
+      'change',
+      () => void this.resetScenario(),
+    );
+    document
+      .querySelectorAll<HTMLInputElement>('input[name="view"]')
+      .forEach((input) =>
+        input.addEventListener('change', () => this.scene.setMode(readRadio('view') as ViewMode)),
+      );
+    getElement('joint').addEventListener('change', () => this.refreshCharts());
+    this.bindPlayback();
+  }
+
+  private bindPlayback(): void {
+    const play = getElement<HTMLButtonElement>('play');
+    play.addEventListener('click', () => {
+      this.playing = !this.playing;
+      play.textContent = this.playing ? 'Pause' : 'Play';
+      play.setAttribute('aria-label', play.textContent);
+    });
+    getElement<HTMLInputElement>('time').addEventListener('input', (event) => {
+      this.time = Number((event.target as HTMLInputElement).value);
+    });
+    getElement<HTMLSelectElement>('speed').addEventListener('change', (event) => {
+      this.speed = Number((event.target as HTMLSelectElement).value);
+    });
+  }
+
+  private populateJointSelect(): void {
+    const select = getElement<HTMLSelectElement>('joint');
+    const names = this.model.chains.flatMap((chain) => chain.joints.map((joint) => joint.name));
+    select.replaceChildren(
+      ...names.map((name, index) => {
+        const option = document.createElement('option');
+        option.value = String(index);
+        option.textContent = `${index + 1}: ${name}`;
+        return option;
+      }),
+    );
+    select.value = this.model.hasHumanoidBody ? '3' : '1';
+  }
+
+  private buildLegend(): void {
+    const legend = getElement('legend');
+    NAMES.forEach((name, index) => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = true;
+      checkbox.addEventListener('change', () => {
+        this.visible[index] = checkbox.checked;
+        this.scene.setVisible(index, checkbox.checked);
+        if (this.controller !== undefined) {
+          this.refreshViews();
+        }
+      });
+      const badge = at(ALGORITHM_NOTES, index).restOnly
+        ? '<span class="badge">rest start only</span>'
+        : '';
+      label.append(checkbox);
+      label.insertAdjacentHTML(
+        'beforeend',
+        `<span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span>${name}${badge}`,
+      );
+      legend.append(label);
+    });
+  }
+
+  private buildNotes(): void {
+    const header =
+      '<tr><th>Algorithm</th><th>Family</th><th>Continues a moving start</th><th>What to look for</th></tr>';
+    const rows = ALGORITHM_NOTES.map(
+      (note, index) =>
+        `<tr><td><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${at(NAMES, index)}</td>` +
+        `<td>${note.family}</td><td>${note.restOnly ? 'No, restarts from rest' : 'Yes'}</td><td>${note.note}</td></tr>`,
+    );
+    getElement('notes').innerHTML = header + rows.join('');
+  }
+}

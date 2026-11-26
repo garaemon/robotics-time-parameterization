@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Robot time parameterization, side by side</title>
+  </head>
+  <body>
+    <header class="page-header">
+      <h1>Robot time parameterization, side by side</h1>
+      <p>
+        Seven algorithms time the same figure-eight hand motion. Change the target while the robot
+        moves and watch which ones keep their velocity, which stop, and which overshoot.
+      </p>
+    </header>
+    <div class="layout">
+      <aside class="panel">
+        <fieldset>
+          <legend>Robot</legend>
+          <label><input type="radio" name="robot" value="arm" checked /> 6-axis arm</label>
+          <label><input type="radio" name="robot" value="dual-arm" /> Dual-arm humanoid</label>
+        </fieldset>
+        <fieldset>
+          <legend>Scenario</legend>
+          <label><input type="radio" name="scenario" value="rest" checked /> Start from rest</label>
+          <label><input type="radio" name="scenario" value="moving" /> Replan while moving</label>
+          <p class="hint" id="scenario-hint"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Figure-eight target</legend>
+          <label class="slider"
+            >Forward
+            <input
+              id="offset-x"
+              type="range"
+              min="-0.12"
+              max="0.08"
+              step="0.01"
+              value="0" /><output></output
+          ></label>
+          <label class="slider"
+            >Sideways
+            <input
+              id="offset-y"
+              type="range"
+              min="-0.15"
+              max="0.15"
+              step="0.01"
+              value="0" /><output></output
+          ></label>
+          <label class="slider"
+            >Up
+            <input
+              id="offset-z"
+              type="range"
+              min="-0.12"
+              max="0.15"
+              step="0.01"
+              value="0" /><output></output
+          ></label>
+          <label class="slider"
+            >Width
+            <input
+              id="width"
+              type="range"
+              min="0.08"
+              max="0.45"
+              step="0.01"
+              value="0.3" /><output></output
+          ></label>
+          <label class="slider"
+            >Height
+            <input
+              id="height"
+              type="range"
+              min="0.04"
+              max="0.3"
+              step="0.01"
+              value="0.16" /><output></output
+          ></label>
+          <label class="slider"
+            >Tilt
+            <input id="tilt" type="range" min="-60" max="60" step="5" value="0" /><output></output
+          ></label>
+          <label class="slider"
+            >Waypoints
+            <input
+              id="waypoints"
+              type="range"
+              min="8"
+              max="32"
+              step="1"
+              value="16" /><output></output
+          ></label>
+          <div class="buttons">
+            <button id="move-target" type="button">Move target now</button>
+            <button id="reset" type="button" class="secondary">Reset</button>
+          </div>
+          <label><input id="auto-move" type="checkbox" /> Move the target every 2.5 s</label>
+        </fieldset>
+        <fieldset>
+          <legend>View</legend>
+          <label><input type="radio" name="view" value="overlay" checked /> Overlay</label>
+          <label><input type="radio" name="view" value="tiles" /> Tiles</label>
+          <label class="select"
+            >Grid intervals
+            <select id="interval-count">
+              <option value="100">100</option>
+              <option value="200" selected>200</option>
+              <option value="400">400</option>
+            </select>
+          </label>
+        </fieldset>
+      </aside>
+      <main>
+        <section class="viewer">
+          <div id="viewport">
+            <div id="tile-labels"></div>
+            <div id="status" hidden></div>
+          </div>
+          <div class="playback">
+            <button id="play" type="button" aria-label="Pause">Pause</button>
+            <input id="time" type="range" min="0" max="10" step="0.01" value="0" />
+            <span id="time-readout">0.00 s</span>
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+            </select>
+          </div>
+        </section>
+        <section id="legend" class="legend" aria-label="Algorithms"></section>
+        <section class="charts">
+          <div class="charts-header">
+            <h2>Joint profiles</h2>
+            <label class="select"
+              >Joint
+              <select id="joint"></select
+            ></label>
+          </div>
+          <div class="chart-grid">
+            <figure>
+              <figcaption>Velocity</figcaption>
+              <div id="chart-velocity"></div>
+            </figure>
+            <figure>
+              <figcaption>Acceleration</figcaption>
+              <div id="chart-acceleration"></div>
+            </figure>
+            <figure>
+              <figcaption>Jerk (finite difference, clipped at 3x the limit)</figcaption>
+              <div id="chart-jerk"></div>
+            </figure>
+            <figure>
+              <figcaption>
+                Phase plane of the latest plan (path-based methods; MVC dashed)
+              </figcaption>
+              <canvas id="phase-plane"></canvas>
+            </figure>
+          </div>
+        </section>
+        <section class="bars">
+          <h2>Summary</h2>
+          <div class="bar-grid">
+            <div id="bar-finish"></div>
+            <div id="bar-compute"></div>
+            <div id="bar-velocity"></div>
+            <div id="bar-acceleration"></div>
+            <div id="bar-jerk"></div>
+            <div id="bar-jump"></div>
+          </div>
+        </section>
+        <section class="notes">
+          <h2>What to look for</h2>
+          <table id="notes"></table>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

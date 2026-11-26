@@ -1,0 +1,395 @@
+:root {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --surface-raised: #232321;
+  --ink: #f0efec;
+  --ink-secondary: #c3c2b7;
+  --ink-muted: #898781;
+  --hairline: #2c2c2a;
+  --accent: #3987e5;
+  --label-width: 92px;
+  --value-width: 74px;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+}
+
+.page-header {
+  padding: 16px 24px 8px;
+}
+
+.page-header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.page-header p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  max-width: 70ch;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  padding: 8px 24px 32px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+
+fieldset {
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 8px 12px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+legend {
+  color: var(--ink-muted);
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 44px;
+  align-items: center;
+  gap: 6px;
+}
+
+.slider output {
+  text-align: right;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+button,
+select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid #383835;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button.secondary {
+  color: var(--ink-secondary);
+}
+
+.select {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.viewer {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+#viewport {
+  position: relative;
+  height: min(62vh, 620px);
+}
+
+#viewport canvas {
+  display: block;
+}
+
+#tile-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tile-label {
+  position: absolute;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgb(13 13 13 / 0.6);
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#status {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgb(13 13 13 / 0.7);
+  padding: 4px 8px;
+  border-radius: 4px;
+  max-width: 50%;
+}
+
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+}
+
+.playback input[type='range'] {
+  flex: 1;
+}
+
+#time-readout {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  min-width: 64px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+
+.legend label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.legend .badge {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+h3 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0 0 6px;
+  color: var(--ink-secondary);
+}
+
+.charts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+}
+
+figure {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+figcaption {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-bottom: 4px;
+}
+
+#phase-plane {
+  width: 100%;
+  height: 230px;
+  display: block;
+}
+
+.uplot {
+  font-family: inherit;
+}
+
+.u-legend {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.u-legend .u-marker {
+  width: 10px;
+  height: 3px;
+}
+
+.play-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.bar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.bar-grid > div {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.bar-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: var(--label-width) 1fr var(--value-width);
+  align-items: center;
+  font-size: 12px;
+  gap: 0;
+}
+
+.bar-label {
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-track {
+  height: 10px;
+  margin-right: 6px;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  min-width: 1px;
+}
+
+.bar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.bar-reference {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  border-left: 1px dashed var(--ink-muted);
+}
+
+.notes table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.notes td,
+.notes th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+.notes th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The last two series are the limit lines; the axes already show them. */
+.u-legend .u-series:nth-last-child(-n + 2) {
+  display: none;
+}
+
+.replan-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed #e8e6df;
+  opacity: 0.5;
+  pointer-events: none;
+}
