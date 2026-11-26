@@ -18,11 +18,13 @@ from timeparam import (
     NumericalIntegration,
     ParameterizationResult,
     Problem,
+    QuinticTimeScaling,
     ReachabilityAnalysis,
     RuckigWaypoints,
     TimeOptimalTrajectoryGeneration,
     TimeParameterizer,
     ToppraLibrary,
+    TrapezoidalTimeScaling,
     compute_limit_usage,
 )
 from timeparam.visualization import (
@@ -64,6 +66,8 @@ def list_algorithms() -> list[TimeParameterizer]:
         IterativeParabolicTimeParameterization(),
         IterativeSplineParameterization(),
         RuckigWaypoints(),
+        QuinticTimeScaling(),
+        TrapezoidalTimeScaling(),
     ]
 
 

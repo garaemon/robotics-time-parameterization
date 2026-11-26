@@ -1,6 +1,10 @@
 """Time parameterization algorithms that share the `TimeParameterizer` API."""
 
 from timeparam.algorithms.convex import ConvexOptimization
+from timeparam.algorithms.fixed_time_scaling import (
+    QuinticTimeScaling,
+    TrapezoidalTimeScaling,
+)
 from timeparam.algorithms.iptp import IterativeParabolicTimeParameterization
 from timeparam.algorithms.isp import IterativeSplineParameterization
 from timeparam.algorithms.jerk_limited import JerkLimitedWaypoints
@@ -16,8 +20,10 @@ __all__ = [
     "IterativeSplineParameterization",
     "JerkLimitedWaypoints",
     "NumericalIntegration",
+    "QuinticTimeScaling",
     "ReachabilityAnalysis",
     "RuckigWaypoints",
     "TimeOptimalTrajectoryGeneration",
     "ToppraLibrary",
+    "TrapezoidalTimeScaling",
 ]

@@ -6,10 +6,12 @@ from timeparam.algorithms import (
     IterativeSplineParameterization,
     JerkLimitedWaypoints,
     NumericalIntegration,
+    QuinticTimeScaling,
     ReachabilityAnalysis,
     RuckigWaypoints,
     TimeOptimalTrajectoryGeneration,
     ToppraLibrary,
+    TrapezoidalTimeScaling,
 )
 from timeparam.analysis import LimitUsage, compute_limit_usage
 from timeparam.limits import KinematicLimits
@@ -30,12 +32,14 @@ __all__ = [
     "ParameterizationResult",
     "PhaseProfile",
     "Problem",
+    "QuinticTimeScaling",
     "ReachabilityAnalysis",
     "RuckigWaypoints",
     "SplinePath",
     "TimeOptimalTrajectoryGeneration",
     "TimeParameterizer",
     "ToppraLibrary",
+    "TrapezoidalTimeScaling",
     "Trajectory",
     "TrajectorySamples",
     "compute_limit_usage",
