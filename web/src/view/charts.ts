@@ -70,7 +70,7 @@ export class TimeChart {
           stroke: series.color,
           width: 1.5,
           show: !this.hidden[index],
-          value: (_: uPlot, value: number | null) => (value === null ? '-' : value.toFixed(2)),
+          value: (_: uPlot, value: number | null) => (value === null ? '' : value.toFixed(2)),
         })),
         { label: 'limit', stroke: LIMIT_COLOR, width: 1, dash: [4, 4], points: { show: false } },
         { label: '', stroke: LIMIT_COLOR, width: 1, dash: [4, 4], points: { show: false } },
@@ -158,7 +158,7 @@ export function drawPhasePlane(canvas: HTMLCanvasElement, curves: readonly Phase
   context.save();
   context.translate(12, margin.top + plotHeight / 2 + 70);
   context.rotate(-Math.PI / 2);
-  context.fillText('path speed, path units per s', 0, 0);
+  context.fillText('path speed (rad/s along the path)', 0, 0);
   context.restore();
   for (const curve of curves) {
     context.strokeStyle = curve.color;

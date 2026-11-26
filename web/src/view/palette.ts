@@ -38,7 +38,7 @@ export interface AlgorithmNote {
   readonly compute: RatedCell;
 }
 
-const FASTEST: RatedCell = { rating: 'good', text: 'Fastest' };
+const FASTEST: RatedCell = { rating: 'good', text: 'Fastest (time-optimal)' };
 const JERKY: RatedCell = { rating: 'poor', text: 'Jerky' };
 const WITHIN: RatedCell = { rating: 'good', text: 'Within' };
 const KEEPS_GOING: RatedCell = { rating: 'good', text: 'Keeps its speed' };
@@ -96,9 +96,9 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     detail:
       'Replaces each corner with a circular blend, so the hand cuts corners instead of following the spline. Like MoveIt, it assumes the robot starts at rest.',
     restOnly: true,
-    speed: FASTEST,
+    speed: { rating: 'good', text: 'Fastest on its own path' },
     smoothness: JERKY,
-    limits: WITHIN,
+    limits: { rating: 'fair', text: 'Up to about 1.1x after a replan' },
     replan: STOPS,
     compute: { rating: 'good', text: 'Fast' },
   },
@@ -110,9 +110,9 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     detail:
       'Checks finite-difference accelerations only at waypoints. The quintic curve a controller draws between them overshoots the acceleration limit. Assumes a rest start.',
     restOnly: true,
-    speed: FASTEST,
+    speed: { rating: 'fair', text: 'Fast, but only by breaking limits' },
     smoothness: JERKY,
-    limits: { rating: 'poor', text: 'Breaks acceleration' },
+    limits: { rating: 'poor', text: 'Breaks acceleration (2.5-4x), velocity slightly' },
     replan: STOPS,
     compute: { rating: 'good', text: 'Fastest' },
   },
@@ -141,7 +141,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     speed: { rating: 'poor', text: 'About 2x slower' },
     smoothness: { rating: 'good', text: 'Smooth' },
     limits: { rating: 'good', text: 'Within, jerk too' },
-    replan: KEEPS_GOING,
+    replan: { rating: 'good', text: 'Keeps its speed, then stops at each waypoint' },
     compute: { rating: 'good', text: 'Fast' },
   },
 ];

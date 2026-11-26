@@ -530,7 +530,8 @@ figcaption {
 }
 
 .rating {
-  font-size: 12px;
+  font-size: 15px;
+  line-height: 1;
 }
 
 .rating-good {
@@ -542,7 +543,7 @@ figcaption {
 }
 
 .rating-poor {
-  color: #d03b3b;
+  color: #e66767;
 }
 
 .bar-hint {
@@ -568,4 +569,10 @@ figcaption strong {
 
 figcaption {
   line-height: 1.45;
+}
+
+button.inline {
+  font-size: 11px;
+  padding: 1px 8px;
+  margin-left: 4px;
 }

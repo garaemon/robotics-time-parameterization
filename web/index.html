@@ -35,6 +35,8 @@
               The largest velocity, acceleration, or jerk a joint may use. Dashed lines in the
               charts.
             </dd>
+            <dt>Time-optimal</dt>
+            <dd>The shortest total time possible on a given path without breaking any limit.</dd>
             <dt>Replan</dt>
             <dd>Throw away the current plan and plan again from wherever the robot is now.</dd>
           </dl>
@@ -231,6 +233,10 @@
               <figcaption>
                 <strong>Velocity</strong>: should stay between the dashed limits. A sudden vertical
                 step is a velocity jump that no real motor can follow.
+                <button id="show-jump" type="button" class="inline">
+                  Show only TOPP-RA, TOTG, IPTP
+                </button>
+                <button id="show-all" type="button" class="inline secondary">Show all</button>
               </figcaption>
               <div id="chart-velocity"></div>
             </figure>
@@ -255,7 +261,8 @@
                 (solid), against the fastest speed the limits allow at each point (dashed, the
                 maximum velocity curve or MVC). A solid line touching its dashed line is as fast as
                 possible there. Only TOPP-RA, Convex, NI, and TOTG plan along a path, so only they
-                appear.
+                appear. TOTG's curve looks different because it follows its own path of straight
+                lines and arcs.
               </figcaption>
               <canvas id="phase-plane"></canvas>
             </figure>

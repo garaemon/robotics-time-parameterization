@@ -322,10 +322,10 @@ export class App {
         'bar-acceleration',
         {
           title: 'Peak acceleration / limit',
-          hint: '1.00 or less is within the limit. Small overshoots come from the grid.',
+          hint: '1.00 or less is within the limit. Up to 1.05 comes from checking the limits only at grid points.',
           unit: '',
           reference: 1,
-          flagAbove: 1.2,
+          flagAbove: 1.05,
           rows: rows((metric) => metric.accelerationUsage),
         },
       ],
@@ -487,6 +487,10 @@ export class App {
         input.addEventListener('change', () => this.scene.setMode(readRadio('view') as ViewMode)),
       );
     getElement('joint').addEventListener('change', () => this.refreshCharts());
+    getElement('show-jump').addEventListener('click', () =>
+      this.showOnly(['TOPP-RA', 'TOTG', 'IPTP']),
+    );
+    getElement('show-all').addEventListener('click', () => this.showOnly(SHORT_NAMES));
     getElement('try-moving').addEventListener('click', () => {
       getElement<HTMLInputElement>('scenario-moving').checked = true;
       void this.resetScenario();
@@ -522,6 +526,17 @@ export class App {
       }),
     );
     select.value = this.model.hasHumanoidBody ? '3' : '1';
+  }
+
+  /** Shows only the named algorithms everywhere, as if their legend boxes were the only ones checked. */
+  private showOnly(shortNames: readonly string[]): void {
+    document.querySelectorAll<HTMLInputElement>('#legend input').forEach((checkbox, index) => {
+      const shown = shortNames.includes(at(SHORT_NAMES, index));
+      checkbox.checked = shown;
+      this.visible[index] = shown;
+      this.scene.setVisible(index, shown);
+    });
+    this.refreshViews();
   }
 
   private buildLegend(): void {
