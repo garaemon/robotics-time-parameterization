@@ -198,14 +198,13 @@ theorem cruise_piece_le (h_limits : WithinLimits M V A J) {α β : ℝ} (h_start
 
 -- Each phase discharges its sign condition with `nlinarith`.
 set_option maxHeartbeats 1000000 in
-/-- Regime II: with the acceleration saturated for `τₐ` and jerk phases of
-`τ = A / J`, the profile of duration `T = 4 τ + 2 τₐ` covers the most
-distance. -/
-theorem displacement_le_of_acceleration_saturated (h_limits : WithinLimits M V A J)
-    {τ τa : ℝ} (h_jerk_time : 0 < τ) (h_hold : 0 ≤ τa) (h_duration : T = 4 * τ + 2 * τa)
-    (h_acceleration_limit : A = J * τ) :
-    M.position T ≤ J * τ * (τa + τ) * (τa + 2 * τ) := by
-  subst h_duration h_acceleration_limit
+/-- The certificate without a cruise phase, before the limits are related:
+the bound is linear in `J` and `A`, which `RuckigOptimality.lean` uses when
+it tightens the limits of a slowed-down motion. -/
+theorem displacement_le_no_cruise (h_limits : WithinLimits M V A J)
+    {τ τa : ℝ} (h_jerk_time : 0 < τ) (h_hold : 0 ≤ τa) (h_duration : T = 4 * τ + 2 * τa) :
+    M.position T ≤ J * (τ ^ 2 * τa + 2 * τ ^ 3) + A * (τa ^ 2 + 2 * τ * τa) := by
+  subst h_duration
   -- The weight `q = c - t` with `c = T / 2` is shared by all five phases.
   have h1 := jerk_piece_le h_limits (α := 0) (β := τ) le_rfl (by linarith) (by linarith)
     (2 * τ + τa) (-(τ - (2 * τ + τa)) ^ 2 / 2) 1 (Or.inl rfl) fun t h_t => by
@@ -228,16 +227,12 @@ theorem displacement_le_of_acceleration_saturated (h_limits : WithinLimits M V A
 
 -- Each phase discharges its sign condition with `nlinarith`.
 set_option maxHeartbeats 1000000 in
-/-- Regimes III and IV: with jerk phases of `τ`, acceleration held for `τₐ`,
-and cruise at `V = J τ (τ + τₐ)` for `τᵥ`, the profile of duration
-`T = 4 τ + 2 τₐ + τᵥ` covers the most distance. Either the acceleration
-never saturates (`τₐ = 0`) or it saturates at `A = J τ`, which
-`A τₐ = J τ τₐ` states at once. -/
-theorem displacement_le_of_velocity_saturated (h_limits : WithinLimits M V A J)
+/-- The certificate with a cruise phase, before the limits are related. The
+bound is linear in `J`, `A`, and `V`. -/
+theorem displacement_le_cruise (h_limits : WithinLimits M V A J)
     {τ τa τv : ℝ} (h_jerk_time : 0 < τ) (h_hold : 0 ≤ τa) (h_cruise : 0 ≤ τv)
-    (h_duration : T = 4 * τ + 2 * τa + τv) (h_velocity_limit : V = J * τ * (τ + τa))
-    (h_acceleration_limit : A * τa = J * τ * τa) :
-    M.position T ≤ V * (τv + 2 * τ + τa) := by
+    (h_duration : T = 4 * τ + 2 * τa + τv) :
+    M.position T ≤ J * (τa * τ ^ 2 + τ ^ 3) + A * (τa ^ 2 + τa * τ) + V * (τv + τ) := by
   subst h_duration
   have h1 := jerk_piece_le h_limits (α := 0) (β := τ) le_rfl (by linarith) (by linarith)
     (3 * τ / 2 + τa) (-(τ - (3 * τ / 2 + τa)) ^ 2 / 2) 1 (Or.inl rfl) fun t h_t => by
@@ -268,9 +263,32 @@ theorem displacement_le_of_velocity_saturated (h_limits : WithinLimits M V A J)
   have h_cruise_end : τ / 2 * M.velocity (2 * τ + τa + τv) ≤ τ / 2 * V :=
     mul_le_mul_of_nonneg_left ((le_abs_self _).trans
       (h_limits.velocity _ ⟨by linarith, by linarith⟩)) (by linarith)
+  linear_combination h1 + h2 + h3 + h4 + h5 + h6 + h7 + h_cruise_start + h_cruise_end
+
+/-- Regime II: with the acceleration saturated for `τₐ` and jerk phases of
+`τ = A / J`, the profile of duration `T = 4 τ + 2 τₐ` covers the most
+distance. -/
+theorem displacement_le_of_acceleration_saturated (h_limits : WithinLimits M V A J)
+    {τ τa : ℝ} (h_jerk_time : 0 < τ) (h_hold : 0 ≤ τa) (h_duration : T = 4 * τ + 2 * τa)
+    (h_acceleration_limit : A = J * τ) :
+    M.position T ≤ J * τ * (τa + τ) * (τa + 2 * τ) := by
+  have h_raw := displacement_le_no_cruise h_limits h_jerk_time h_hold h_duration
+  subst h_acceleration_limit
+  linear_combination h_raw
+
+/-- Regimes III and IV: with jerk phases of `τ`, acceleration held for `τₐ`,
+and cruise at `V = J τ (τ + τₐ)` for `τᵥ`, the profile of duration
+`T = 4 τ + 2 τₐ + τᵥ` covers the most distance. Either the acceleration
+never saturates (`τₐ = 0`) or it saturates at `A = J τ`, which
+`A τₐ = J τ τₐ` states at once. -/
+theorem displacement_le_of_velocity_saturated (h_limits : WithinLimits M V A J)
+    {τ τa τv : ℝ} (h_jerk_time : 0 < τ) (h_hold : 0 ≤ τa) (h_cruise : 0 ≤ τv)
+    (h_duration : T = 4 * τ + 2 * τa + τv) (h_velocity_limit : V = J * τ * (τ + τa))
+    (h_acceleration_limit : A * τa = J * τ * τa) :
+    M.position T ≤ V * (τv + 2 * τ + τa) := by
+  have h_raw := displacement_le_cruise h_limits h_jerk_time h_hold h_cruise h_duration
   subst h_velocity_limit
-  linear_combination h1 + h2 + h3 + h4 + h5 + h6 + h7 + h_cruise_start + h_cruise_end +
-    (τ + τa) * h_acceleration_limit
+  linear_combination h_raw + (τ + τa) * h_acceleration_limit
 
 /-- Regime II in closed form: when `T ≥ 4 A / J`, no motion within the
 limits covers more than `A T² / 4 - A² T / (2 J)`. -/
