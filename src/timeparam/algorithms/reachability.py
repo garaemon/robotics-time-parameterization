@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from timeparam.algorithms.path_based import (
     DiscretizedProblem,
     build_profile_result,
+    compute_initial_squared_speed,
     discretize_problem,
 )
 from timeparam.phase_plane import (
@@ -41,7 +42,13 @@ class ReachabilityAnalysis:
             problem.resolve_path(), problem.limits, self.interval_count
         )
         controllable_sets = compute_controllable_sets(discretized, final_value=0.0)
-        squared_speeds = select_greedy_profile(discretized, controllable_sets, 0.0)
+        initial_value = clip_to_controllable(
+            controllable_sets[0],
+            compute_initial_squared_speed(discretized.path, problem.start_velocity),
+        )
+        squared_speeds = select_greedy_profile(
+            discretized, controllable_sets, initial_value
+        )
         return build_profile_result(
             self.name, discretized, squared_speeds, time.perf_counter() - start_time
         )
@@ -69,6 +76,16 @@ def compute_controllable_sets(
             raise ValueError(f"no controllable state at grid point {index}")
         sets[index] = interval
     return sets
+
+
+def clip_to_controllable(initial_set: Interval, initial_value: float) -> float:
+    """Returns the controllable x closest to `initial_value`.
+
+    A start faster than the path allows cannot stop in time, so the
+    trajectory starts at the fastest controllable speed instead. The joint
+    velocity then jumps at t = 0.
+    """
+    return float(np.clip(initial_value, initial_set.lower, initial_set.upper))
 
 
 def select_greedy_profile(

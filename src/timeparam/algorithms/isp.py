@@ -59,6 +59,7 @@ class IterativeSplineParameterization:
             problem.limits.velocity,
             problem.limits.acceleration,
             self.add_points,
+            problem.start_velocity,
         )
         return build_waypoint_result(self.name, timed, time.perf_counter() - start_time)
 
@@ -81,28 +82,36 @@ def compute_spline_timing(
     velocity_limits: NDArray[np.float64],
     acceleration_limits: NDArray[np.float64],
     add_points: bool,
+    start_velocities: NDArray[np.float64] | None = None,
 ) -> TimedWaypoints:
-    """Returns the stretched timing and the final spline (computeTimeStamps)."""
+    """Returns the stretched timing and the final spline (computeTimeStamps).
+
+    Like MoveIt, the spline starts with the velocity of the first waypoint.
+    """
+    if start_velocities is None:
+        start_velocities = np.zeros(positions.shape[1])
     durations = (
         np.max(np.abs(np.diff(positions, axis=0)) / velocity_limits, axis=1)
         + np.finfo(float).eps
     )
     while True:
         joint_positions = [
-            adjust_end_neighbors(positions[:, joint], durations)
+            adjust_end_neighbors(
+                positions[:, joint], durations, float(start_velocities[joint])
+            )
             if add_points
             else positions[:, joint]
             for joint in range(positions.shape[1])
         ]
         stretch = compute_stretch_factors(
-            joint_positions, durations, acceleration_limits
+            joint_positions, durations, acceleration_limits, start_velocities
         )
         if stretch is None:
             break
         durations = durations * stretch
     adjusted = np.column_stack(joint_positions)
     return apply_global_adjustment(
-        adjusted, durations, velocity_limits, acceleration_limits
+        adjusted, durations, velocity_limits, acceleration_limits, start_velocities
     )
 
 
@@ -110,12 +119,16 @@ def compute_stretch_factors(
     joint_positions: list[NDArray[np.float64]],
     durations: NDArray[np.float64],
     acceleration_limits: NDArray[np.float64],
+    start_velocities: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64] | None:
     """Returns the per-segment stretch, or None once all accelerations fit."""
     factors = np.ones(durations.shape[0])
     converged = True
     for joint, positions in enumerate(joint_positions):
-        spline = fit_clamped_cubic_spline(positions, durations, 0.0, 0.0)
+        start_velocity = 0.0 if start_velocities is None else start_velocities[joint]
+        spline = fit_clamped_cubic_spline(
+            positions, durations, float(start_velocity), 0.0
+        )
         excess = np.sqrt(
             np.maximum(np.abs(spline.accelerations) / acceleration_limits[joint], 1.0)
         )
@@ -131,15 +144,25 @@ def apply_global_adjustment(
     durations: NDArray[np.float64],
     velocity_limits: NDArray[np.float64],
     acceleration_limits: NDArray[np.float64],
+    start_velocities: NDArray[np.float64] | None = None,
 ) -> TimedWaypoints:
     """Returns the timing scaled uniformly so that knot velocities and
-    accelerations are within limits (globalAdjustment)."""
+    accelerations are within limits (globalAdjustment).
+
+    The clamped end velocities do not scale with time, so they do not count
+    toward the velocity ratio.
+    """
+    if start_velocities is None:
+        start_velocities = np.zeros(positions.shape[1])
     splines = [
-        fit_clamped_cubic_spline(positions[:, joint], durations, 0.0, 0.0)
+        fit_clamped_cubic_spline(
+            positions[:, joint], durations, float(start_velocities[joint]), 0.0
+        )
         for joint in range(positions.shape[1])
     ]
     velocity_ratio = max(
-        float(np.max(np.abs(spline.velocities))) / velocity_limits[joint]
+        float(np.max(np.abs(spline.velocities[1:-1]), initial=0.0))
+        / velocity_limits[joint]
         for joint, spline in enumerate(splines)
     )
     acceleration_ratio = max(
@@ -149,7 +172,9 @@ def apply_global_adjustment(
     scale = max(1.0, velocity_ratio, np.sqrt(acceleration_ratio))
     scaled_durations = durations * scale
     final_splines = [
-        fit_clamped_cubic_spline(positions[:, joint], scaled_durations, 0.0, 0.0)
+        fit_clamped_cubic_spline(
+            positions[:, joint], scaled_durations, float(start_velocities[joint]), 0.0
+        )
         for joint in range(positions.shape[1])
     ]
     return TimedWaypoints(
@@ -204,7 +229,9 @@ def fit_clamped_cubic_spline(
 
 
 def adjust_end_neighbors(
-    positions: NDArray[np.float64], durations: NDArray[np.float64]
+    positions: NDArray[np.float64],
+    durations: NDArray[np.float64],
+    start_velocity: float = 0.0,
 ) -> NDArray[np.float64]:
     """Returns positions with the 2nd and 2nd-last points moved so that the
     spline acceleration is zero at both ends (adjust_two_positions).
@@ -215,11 +242,11 @@ def adjust_end_neighbors(
     low = positions.copy()
     low[1] = low[0]
     low[-2] = low[-3]
-    low_spline = fit_clamped_cubic_spline(low, durations, 0.0, 0.0)
+    low_spline = fit_clamped_cubic_spline(low, durations, start_velocity, 0.0)
     high = positions.copy()
     high[1] = high[2]
     high[-2] = high[-1]
-    high_spline = fit_clamped_cubic_spline(high, durations, 0.0, 0.0)
+    high_spline = fit_clamped_cubic_spline(high, durations, start_velocity, 0.0)
     adjusted = high.copy()
     start_gap = high_spline.accelerations[0] - low_spline.accelerations[0]
     end_gap = high_spline.accelerations[-1] - low_spline.accelerations[-1]

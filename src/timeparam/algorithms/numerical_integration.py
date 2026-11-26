@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 from timeparam.algorithms.path_based import (
     DiscretizedProblem,
     build_profile_result,
+    compute_initial_squared_speed,
     discretize_problem,
 )
 from timeparam.phase_plane import (
@@ -53,14 +54,23 @@ class NumericalIntegration:
         discretized = discretize_problem(
             problem.resolve_path(), problem.limits, self.interval_count
         )
-        squared_speeds = integrate_optimal_profile(discretized)
+        initial_value = compute_initial_squared_speed(
+            discretized.path, problem.start_velocity
+        )
+        squared_speeds = integrate_optimal_profile(discretized, initial_value)
         return build_profile_result(
             self.name, discretized, squared_speeds, time.perf_counter() - start_time
         )
 
 
-def integrate_optimal_profile(discretized: DiscretizedProblem) -> NDArray[np.float64]:
-    """Returns the lower envelope of all acceleration and deceleration curves."""
+def integrate_optimal_profile(
+    discretized: DiscretizedProblem, initial_value: float = 0.0
+) -> NDArray[np.float64]:
+    """Returns the lower envelope of all acceleration and deceleration curves.
+
+    The forward curve from s = 0 starts at `initial_value`, capped by the
+    MVC. A start too fast to stop in time is cut down by the backward curves.
+    """
     grid_size = discretized.grid.shape[0]
     interval_lines = [
         build_interval_lines(discretized.constraints, index)
@@ -73,7 +83,9 @@ def integrate_optimal_profile(discretized: DiscretizedProblem) -> NDArray[np.flo
         interval_lines,
         ceiling,
         start_indices=np.concatenate([[0], on_curve]),
-        start_values=np.concatenate([[0.0], ceiling[on_curve]]),
+        start_values=np.concatenate(
+            [[min(initial_value, max(ceiling[0], 0.0))], ceiling[on_curve]]
+        ),
     )
     backward_curves = integrate_backward(
         discretized,

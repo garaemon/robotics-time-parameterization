@@ -20,7 +20,12 @@ import numpy as np
 from timeparam.algorithms.path_based import (
     DiscretizedProblem,
     build_profile_result,
+    compute_initial_squared_speed,
     discretize_problem,
+)
+from timeparam.algorithms.reachability import (
+    clip_to_controllable,
+    compute_controllable_sets,
 )
 from timeparam.problem import ParameterizationResult, Problem
 
@@ -44,14 +49,20 @@ class ConvexOptimization:
         discretized = discretize_problem(
             problem.resolve_path(), problem.limits, self.interval_count
         )
-        squared_speeds = solve_time_optimal_program(discretized, self.solver)
+        initial_value = clip_to_controllable(
+            compute_controllable_sets(discretized, final_value=0.0)[0],
+            compute_initial_squared_speed(discretized.path, problem.start_velocity),
+        )
+        squared_speeds = solve_time_optimal_program(
+            discretized, initial_value, self.solver
+        )
         return build_profile_result(
             self.name, discretized, squared_speeds, time.perf_counter() - start_time
         )
 
 
 def solve_time_optimal_program(
-    discretized: DiscretizedProblem, solver: str
+    discretized: DiscretizedProblem, initial_value: float, solver: str
 ) -> np.ndarray:
     """Returns the optimal x on the grid, or raises if the solver fails."""
     constraints = discretized.constraints
@@ -65,7 +76,7 @@ def solve_time_optimal_program(
     program_constraints = [
         end_x - start_x == 2 * cp.multiply(steps, path_accelerations),
         cp.square(speed_bounds) <= squared_speeds,
-        squared_speeds[0] == 0.0,
+        squared_speeds[0] == initial_value,
         squared_speeds[-1] == 0.0,
     ]
     start_accelerations = cp.multiply(

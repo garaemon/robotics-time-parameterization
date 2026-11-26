@@ -49,6 +49,19 @@ def discretize_problem(
     )
 
 
+def compute_initial_squared_speed(
+    path: GeometricPath, initial_velocity: NDArray[np.float64]
+) -> float:
+    """Returns x = sdot^2 at s = 0 that best matches the joint velocity.
+
+    The path speed is the projection of the velocity onto q'(0). A velocity
+    against the path direction gives 0, since sdot cannot be negative.
+    """
+    tangent = path.evaluate(np.array([0.0]), 1)[0]
+    path_speed = float(tangent @ initial_velocity) / float(tangent @ tangent)
+    return max(path_speed, 0.0) ** 2
+
+
 def build_profile_result(
     algorithm: str,
     discretized: DiscretizedProblem,

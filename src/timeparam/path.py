@@ -42,16 +42,30 @@ class SplinePath:
     """A natural cubic spline through the waypoints.
 
     The spline uses cumulative chord length as its parameter, so s has the
-    unit of joint-space distance but is not exactly the arc length.
+    unit of joint-space distance but is not exactly the arc length. When
+    `start_tangent` is given, q'(0) equals it instead of q''(0) being zero.
     """
 
-    def __init__(self, waypoints: ArrayLike) -> None:
+    def __init__(
+        self, waypoints: ArrayLike, start_tangent: ArrayLike | None = None
+    ) -> None:
         self._waypoints = convert_to_waypoint_array(waypoints)
         chord_lengths = np.linalg.norm(np.diff(self._waypoints, axis=0), axis=1)
         if np.any(chord_lengths < GEOMETRY_EPSILON):
             raise ValueError("consecutive waypoints must be distinct")
         self._knots = np.concatenate([[0.0], np.cumsum(chord_lengths)])
-        self._spline = CubicSpline(self._knots, self._waypoints, bc_type="natural")
+        dof = self._waypoints.shape[1]
+        start_condition = (
+            (2, np.zeros(dof))
+            if start_tangent is None
+            else (1, np.asarray(start_tangent, dtype=np.float64))
+        )
+        self._spline = CubicSpline(
+            self._knots,
+            self._waypoints,
+            # scipy accepts (order, value) pairs, but its stubs declare str.
+            bc_type=(start_condition, (2, np.zeros(dof))),  # pyright: ignore[reportArgumentType]
+        )
 
     @property
     def dof(self) -> int:
