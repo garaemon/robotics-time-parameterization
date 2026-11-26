@@ -27,6 +27,24 @@ Every algorithm takes a `Problem` and returns a `ParameterizationResult`:
 | `IterativeParabolicTimeParameterization` | IPTP from MoveIt | Waypoints, heuristic | Port of the MoveIt 2 Humble C++ code |
 | `IterativeSplineParameterization` | ISP from MoveIt | Waypoints, heuristic | Port of the MoveIt 2 Humble C++ code |
 | `RuckigWaypoints` | Jerk-limited, stop at each waypoint | Waypoints, jerk-limited | Wraps [`ruckig`](https://github.com/pantor/ruckig) |
+| `JerkLimitedWaypoints` | Ruckig-style S-curves, stop at each waypoint | Waypoints, jerk-limited | Self-contained, no external library |
+
+### Starting from a moving state
+
+`Problem` takes an optional `initial_velocity` and `initial_acceleration`.
+The algorithms treat them as follows:
+
+- TOPP-RA, the convex program, and NI follow a spline that leaves along
+  the initial velocity. They start at the matching path speed, clipped to
+  the controllable set.
+- ISP clamps its spline to the initial velocity, as MoveIt does.
+- `RuckigWaypoints` and `JerkLimitedWaypoints` start from the full state.
+- TOTG and IPTP assume a rest start, as in MoveIt, and ignore both.
+
+`JerkLimitedWaypoints` exists so that the web demo can run a jerk-limited
+planner in the browser. From rest, it matches ruckig's duration. From a
+moving state, it can be up to a few percent slower, because its profile
+family misses some of ruckig's shapes.
 
 The path-based algorithms share one discretized phase plane
 (`timeparam.phase_plane`). Their constraints hold at both ends of each grid
@@ -94,6 +112,48 @@ Things to notice:
 ![Phase plane](docs/images/phase_plane.png)
 ![Joint profiles](docs/images/joint_profiles.png)
 ![Timing summary](docs/images/timing_summary.png)
+
+## Web demo
+
+`web/` holds an interactive page with TypeScript ports of the
+self-implemented algorithms. The page shows a 6-axis arm or a dual-arm
+humanoid that traces a figure-eight hand target found by IK. You can move
+the target while the robot moves. Each algorithm then replans from its own
+state, and the page shows how each one responds.
+
+![Web demo, replanning while moving](docs/images/web_demo_moving.png)
+
+The page offers the following:
+
+- **Scenarios:** start from rest, or replan while moving. In the moving
+  scenario, TOTG and IPTP restart from rest, so their velocity jumps. The
+  other algorithms keep the velocity they had.
+- **Views:** all robots overlaid in one viewer, or one tile per algorithm.
+- **Charts:** velocity, acceleration, and jerk of one joint against its
+  limits, the phase plane, and summary bars.
+
+Run it locally:
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+`npm run build` writes one self-contained `web/dist/index.html`.
+
+The TypeScript port must reproduce the Python library. A golden test
+compares durations and sampled states with
+`web/test/fixtures/golden.json`, and the two agree to about 1e-13. The
+browser has no SOCP solver, so the convex program uses a log-barrier
+method instead of Clarabel, and agrees to about 1e-6. A pytest fails when
+the fixture no longer matches the library. Regenerate it with:
+
+```bash
+uv run python -m timeparam.golden web/test/fixtures/golden.json
+```
+
+![Web demo, dual-arm tiles](docs/images/web_demo_dual_arm_tiles.png)
 
 ## Lean proofs
 
