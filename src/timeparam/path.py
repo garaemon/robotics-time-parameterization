@@ -124,7 +124,9 @@ class ArcSegment:
             )
         if order == 1:
             return -sines * self.x_axis + cosines * self.y_axis
-        return -(cosines * self.x_axis + sines * self.y_axis) / self.radius
+        if order == 2:
+            return -(cosines * self.x_axis + sines * self.y_axis) / self.radius
+        return (sines * self.x_axis - cosines * self.y_axis) / self.radius**2
 
 
 def build_corner_arc(

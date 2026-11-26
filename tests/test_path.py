@@ -56,7 +56,7 @@ def test_blend_path_should_have_unit_speed_parameterization():
     np.testing.assert_allclose(np.linalg.norm(tangents, axis=1), 1.0, atol=1e-9)
 
 
-@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("order", [1, 2, 3])
 def test_blend_path_derivatives_should_match_finite_differences(order):
     path = CircularBlendPath(WAYPOINTS, max_deviation=0.1)
     segment_middles = 0.5 * (path.breakpoints[:-1] + path.breakpoints[1:])

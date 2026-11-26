@@ -17,7 +17,7 @@ import {
 /** Below this length or angle, a segment or a corner is treated as degenerate. */
 export const GEOMETRY_EPSILON = 1e-9;
 
-export type DerivativeOrder = 0 | 1 | 2;
+export type DerivativeOrder = 0 | 1 | 2 | 3;
 
 /** A curve q(s) in joint space for s in [0, length]. */
 export interface GeometricPath {
@@ -102,7 +102,10 @@ export class SplinePath implements GeometricPath {
           endWeight
         );
       }
-      return (m0 * after) / width + (m1 * before) / width;
+      if (order === 2) {
+        return (m0 * after) / width + (m1 * before) / width;
+      }
+      return (m1 - m0) / width;
     });
   }
 }
@@ -176,7 +179,10 @@ class ArcSegment implements PathSegment {
       if (order === 1) {
         return -sine * x + cosine * y;
       }
-      return -(cosine * x + sine * y) / this.radius;
+      if (order === 2) {
+        return -(cosine * x + sine * y) / this.radius;
+      }
+      return (sine * x - cosine * y) / this.radius ** 2;
     });
   }
 }
