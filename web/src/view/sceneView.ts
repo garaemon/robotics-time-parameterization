@@ -17,6 +17,9 @@ import {
   SphereGeometry,
   Vector3,
   WebGLRenderer,
+  Plane,
+  Raycaster,
+  Vector2,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { RobotModel } from '../robots/models';
@@ -61,6 +64,13 @@ export class SceneView {
   private readonly traceGroup = new Group();
   private mode: ViewMode = 'overlay';
   private visible: boolean[] = [];
+  private readonly teleopGroup = new Group();
+  private handles: Mesh[] = [];
+  private dragging: { chainIndex: number; plane: Plane } | undefined;
+  /** Called with the new hand target while the reader drags a target handle. */
+  onTargetDrag: ((chainIndex: number, position: Vector3) => void) | undefined;
+  /** Called with true when a drag starts and false when it ends. */
+  onDragState: ((dragging: boolean) => void) | undefined;
 
   constructor(
     private readonly container: HTMLElement,
@@ -82,7 +92,8 @@ export class SceneView {
     this.scene.add(sun);
     const grid = new GridHelper(3, 30, 0x3a3c40, 0x26282b);
     grid.rotation.x = Math.PI / 2;
-    this.scene.add(grid, this.targetGroup, this.traceGroup);
+    this.scene.add(grid, this.targetGroup, this.traceGroup, this.teleopGroup);
+    this.bindDragging();
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
@@ -196,6 +207,107 @@ export class SceneView {
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Shows draggable hand-target handles and the recent target trail, or hides
+   * them when `positions` is undefined.
+   */
+  setTeleopTargets(positions: readonly Vector3[] | undefined, trails: readonly Vector3[][]): void {
+    this.teleopGroup.clear();
+    this.targetGroup.visible = positions === undefined;
+    if (positions === undefined) {
+      this.handles = [];
+      return;
+    }
+    const material = new MeshBasicMaterial({ color: 0xf4d35e });
+    this.handles = positions.map((position) => {
+      const handle = new Mesh(new SphereGeometry(0.03, 24, 12), material);
+      handle.position.copy(position);
+      return handle;
+    });
+    const trailMaterial = new LineDashedMaterial({
+      color: 0xf4d35e,
+      dashSize: 0.01,
+      gapSize: 0.008,
+    });
+    const trailLines = trails
+      .filter((trail) => trail.length > 1)
+      .map((trail) => buildLine([...trail], trailMaterial));
+    this.teleopGroup.add(...this.handles, ...trailLines);
+  }
+
+  /** Lets the reader drag a target handle on the plane facing the camera. */
+  private bindDragging(): void {
+    const element = this.renderer.domElement;
+    const raycaster = new Raycaster();
+    element.addEventListener('pointerdown', (event) => {
+      if (this.handles.length === 0 || !this.castRay(raycaster, event)) {
+        return;
+      }
+      const hit = raycaster.intersectObjects(this.handles)[0];
+      if (hit === undefined) {
+        return;
+      }
+      const normal = this.camera.getWorldDirection(new Vector3());
+      this.dragging = {
+        chainIndex: this.handles.indexOf(hit.object as Mesh),
+        plane: new Plane().setFromNormalAndCoplanarPoint(normal, hit.object.position),
+      };
+      this.controls.enabled = false;
+      element.setPointerCapture(event.pointerId);
+      this.onDragState?.(true);
+    });
+    element.addEventListener('pointermove', (event) => {
+      const drag = this.dragging;
+      if (drag === undefined || !this.castRay(raycaster, event)) {
+        return;
+      }
+      const point = raycaster.ray.intersectPlane(drag.plane, new Vector3());
+      if (point !== null) {
+        this.handles[drag.chainIndex]?.position.copy(point);
+        this.onTargetDrag?.(drag.chainIndex, point);
+      }
+    });
+    const release = (): void => {
+      if (this.dragging !== undefined) {
+        this.dragging = undefined;
+        this.controls.enabled = true;
+        this.onDragState?.(false);
+      }
+    };
+    element.addEventListener('pointerup', release);
+    element.addEventListener('pointercancel', release);
+  }
+
+  /** Aims `raycaster` through the pointer, in whichever tile it is over. */
+  private castRay(raycaster: Raycaster, event: PointerEvent): boolean {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    const viewport =
+      this.mode === 'overlay'
+        ? { left: 0, top: 0, width, height }
+        : this.computeTiles(width, height).find(
+            (tile) =>
+              x >= tile.left &&
+              x < tile.left + tile.width &&
+              y >= tile.top &&
+              y < tile.top + tile.height,
+          );
+    if (viewport === undefined) {
+      return false;
+    }
+    this.camera.aspect = viewport.width / Math.max(viewport.height, 1);
+    this.camera.updateProjectionMatrix();
+    const pointer = new Vector2(
+      ((x - viewport.left) / viewport.width) * 2 - 1,
+      -(((y - viewport.top) / viewport.height) * 2 - 1),
+    );
+    raycaster.setFromCamera(pointer, this.camera);
+    return true;
   }
 
   private computeTiles(

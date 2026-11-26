@@ -57,6 +57,11 @@
               Read the <a href="#comparison">comparison table</a>, then check its claims in the
               summary bars: who finished first, who broke a limit, whose velocity jumped.
             </li>
+            <li>
+              Choose <strong>Teleoperation</strong>. An operator streams a new hand target 20 times
+              a second, and you can drag the yellow ball yourself. Watch which robots shake and
+              which lag behind.
+            </li>
           </ol>
         </section>
       </div>
@@ -75,9 +80,14 @@
             ><input id="scenario-moving" type="radio" name="scenario" value="moving" /> Replan while
             moving</label
           >
+          <label><input type="radio" name="scenario" value="teleop" /> Teleoperation</label>
+          <label
+            ><input id="scripted-operator" type="checkbox" checked /> Scripted operator (pauses
+            while you drag)</label
+          >
           <p class="hint" id="scenario-hint"></p>
         </fieldset>
-        <fieldset>
+        <fieldset id="figure-eight">
           <legend>Figure-eight target</legend>
           <p class="hint">Release a slider to replan with the new target.</p>
           <label class="slider"

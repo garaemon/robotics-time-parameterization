@@ -36,6 +36,8 @@ export interface AlgorithmNote {
   readonly limits: RatedCell;
   readonly replan: RatedCell;
   readonly compute: RatedCell;
+  /** How it does when a new target streams in every 50 ms. */
+  readonly teleoperation: RatedCell;
 }
 
 const FASTEST: RatedCell = { rating: 'good', text: 'Fastest (time-optimal)' };
@@ -59,6 +61,10 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: WITHIN,
     replan: KEEPS_GOING,
     compute: { rating: 'good', text: 'Fast' },
+    teleoperation: {
+      rating: 'fair',
+      text: 'Follows closely, but shakes and its speed jumps a little',
+    },
   },
   {
     shortName: 'Convex',
@@ -73,6 +79,10 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: WITHIN,
     replan: KEEPS_GOING,
     compute: { rating: 'poor', text: 'Slowest' },
+    teleoperation: {
+      rating: 'fair',
+      text: 'Like TOPP-RA, and uses half the 50 ms budget to compute',
+    },
   },
   {
     shortName: 'NI',
@@ -87,6 +97,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: WITHIN,
     replan: KEEPS_GOING,
     compute: { rating: 'good', text: 'Fast' },
+    teleoperation: { rating: 'fair', text: 'Like TOPP-RA' },
   },
   {
     shortName: 'TOTG',
@@ -101,6 +112,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: { rating: 'fair', text: 'Up to about 1.1x after a replan' },
     replan: STOPS,
     compute: { rating: 'good', text: 'Fast' },
+    teleoperation: { rating: 'poor', text: 'Restarts from rest on every command, lags 3x behind' },
   },
   {
     shortName: 'IPTP',
@@ -115,6 +127,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: { rating: 'poor', text: 'Breaks acceleration (2.5-4x), velocity slightly' },
     replan: STOPS,
     compute: { rating: 'good', text: 'Fastest' },
+    teleoperation: { rating: 'poor', text: 'Restarts from rest, lags, and breaks acceleration' },
   },
   {
     shortName: 'ISP',
@@ -129,6 +142,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: WITHIN,
     replan: KEEPS_GOING,
     compute: { rating: 'good', text: 'Fast' },
+    teleoperation: { rating: 'fair', text: 'Smooth, but lags the most' },
   },
   {
     shortName: 'Jerk-limited',
@@ -143,5 +157,6 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     limits: { rating: 'good', text: 'Within, jerk too' },
     replan: { rating: 'good', text: 'Keeps its speed, then stops at each waypoint' },
     compute: { rating: 'good', text: 'Fast' },
+    teleoperation: { rating: 'good', text: 'Follows nearly as closely, with no shaking' },
   },
 ];

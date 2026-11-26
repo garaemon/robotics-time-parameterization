@@ -503,7 +503,7 @@ figcaption {
   border-collapse: collapse;
   font-size: 13px;
   width: 100%;
-  min-width: 860px;
+  min-width: 1000px;
 }
 
 .comparison th,
@@ -586,4 +586,8 @@ button.inline {
 .legend-title {
   font-size: 13px;
   color: var(--ink-muted);
+}
+
+[hidden] {
+  display: none !important;
 }

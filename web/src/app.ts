@@ -11,6 +11,8 @@ import {
 } from './scenario/figureEight';
 import { computeTimelineMetrics, type TimelineMetrics } from './scenario/metrics';
 import { computeFinishTime, sampleTimeline, type Timeline } from './scenario/timeline';
+import { CONTROL_PERIOD, HISTORY_WINDOW, TELEOPERATION_SETTINGS } from './scenario/teleoperation';
+import { TeleoperationSession } from './scenario/teleoperationSession';
 import { createWorkerPlanner } from './scenario/workerPlanner';
 import { buildAlgorithms } from './timeparam';
 import { at } from './timeparam/vector';
@@ -18,7 +20,7 @@ import { drawPhasePlane, renderBarChart, TimeChart, type BarChartSpec } from './
 import { ALGORITHM_NOTES, SERIES_COLORS, type RatedCell, type Rating } from './view/palette';
 import { SceneView, type HandTrace, type ViewMode } from './view/sceneView';
 
-type ScenarioMode = 'rest' | 'moving';
+type ScenarioMode = 'rest' | 'moving' | 'teleop';
 
 /** In the moving scenario, the target first jumps at this scenario time (s). */
 const SCRIPTED_SWITCH_TIME = 1.5;
@@ -27,6 +29,8 @@ const AUTO_MOVE_INTERVAL = 2.5;
 const LOOP_PAUSE = 1.0;
 const TRACE_RATE = 50;
 const CHART_RATE = 100;
+/** Wall-clock milliseconds between chart and summary refreshes in teleoperation. */
+const TELEOPERATION_REFRESH_INTERVAL = 400;
 
 const NAMES = buildAlgorithms({ intervalCount: 1, waypointSampleCount: 4 }).map(
   (algorithm) => algorithm.name,
@@ -35,6 +39,12 @@ const SHORT_NAMES = ALGORITHM_NOTES.map((note) => note.shortName);
 const HIDDEN_BY_DEFAULT: readonly string[] = ['Jerk-limited'];
 /** A shape per rating, so the table does not rely on color alone. */
 const RATING_MARKS: Record<Rating, string> = { good: '●', fair: '◐', poor: '○' };
+
+const SCENARIO_HINTS: Record<ScenarioMode, string> = {
+  rest: 'The robot starts still at a home pose. Every change of the target starts over from there.',
+  moving: `At ${SCRIPTED_SWITCH_TIME} s the target jumps, and each robot replans from wherever it is, at the speed it has. Change the target any time to replan again.`,
+  teleop: `An operator sends a new hand target every ${CONTROL_PERIOD * 1000} ms, and every robot replans toward the latest one. Drag a yellow ball to steer the hand yourself.`,
+};
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -82,10 +92,17 @@ export class App {
   private readonly visible = SHORT_NAMES.map((name) => !HIDDEN_BY_DEFAULT.includes(name));
   private readonly scene: SceneView;
   private readonly charts: { velocity: TimeChart; acceleration: TimeChart; jerk: TimeChart };
-  private readonly planner = createWorkerPlanner(() => ({
-    intervalCount: Number(getElement<HTMLSelectElement>('interval-count').value),
-    waypointSampleCount: 50,
-  }));
+  private teleoperation: TeleoperationSession | undefined;
+  private nextControl = CONTROL_PERIOD;
+  private lastSlowRefresh = 0;
+  private readonly planner = createWorkerPlanner(() =>
+    this.mode === 'teleop'
+      ? TELEOPERATION_SETTINGS
+      : {
+          intervalCount: Number(getElement<HTMLSelectElement>('interval-count').value),
+          waypointSampleCount: 50,
+        },
+  );
 
   constructor() {
     this.scene = new SceneView(
@@ -98,6 +115,13 @@ export class App {
       velocity: new TimeChart(getElement('chart-velocity'), 'rad/s'),
       acceleration: new TimeChart(getElement('chart-acceleration'), 'rad/s²'),
       jerk: new TimeChart(getElement('chart-jerk'), 'rad/s³'),
+    };
+    this.scene.onTargetDrag = (chainIndex, position) =>
+      this.teleoperation?.setTarget(chainIndex, position);
+    this.scene.onDragState = (dragging) => {
+      if (this.teleoperation !== undefined) {
+        this.teleoperation.dragging = dragging;
+      }
     };
     this.buildLegend();
     this.buildComparison();
@@ -114,8 +138,11 @@ export class App {
   /** Rebuilds the robot and plans from rest; the moving scenario arms its scripted jump. */
   private async resetScenario(): Promise<void> {
     this.model = ROBOT_MODELS.find((model) => model.id === readRadio('robot')) ?? this.model;
-    this.mode = readRadio('scenario') === 'moving' ? 'moving' : 'rest';
-    this.controller = new ScenarioController(this.model, NAMES.length, this.planner);
+    const scenario = readRadio('scenario');
+    this.mode = scenario === 'moving' || scenario === 'teleop' ? scenario : 'rest';
+    this.controller = new ScenarioController(this.model, NAMES.length, this.planner, [
+      SHORT_NAMES.indexOf('Jerk-limited'),
+    ]);
     this.scene.setModel(this.model);
     this.visible.forEach((visible, index) => this.scene.setVisible(index, visible));
     this.populateJointSelect();
@@ -124,13 +151,57 @@ export class App {
     this.time = 0;
     this.nextAutoMove = AUTO_MOVE_INTERVAL;
     this.scriptedSwitchPending = this.mode === 'moving';
-    getElement('scenario-hint').textContent =
-      this.mode === 'moving'
-        ? `At ${SCRIPTED_SWITCH_TIME} s the target jumps, and each robot replans from wherever it is, at the speed it has. Change the target any time to replan again.`
-        : 'The robot starts still at a home pose. Every change of the target starts over from there.';
+    getElement('figure-eight').hidden = this.mode === 'teleop';
+    getElement<HTMLInputElement>('time').disabled = this.mode === 'teleop';
+    getElement('scenario-hint').textContent = SCENARIO_HINTS[this.mode];
+    if (this.mode === 'teleop') {
+      // Streaming one target at a time is the jerk-limited planner's home ground.
+      this.showOnly(
+        SHORT_NAMES.filter((name, index) => at(this.visible, index) || name === 'Jerk-limited'),
+        false,
+      );
+      this.startTeleoperation();
+      return;
+    }
+    this.teleoperation = undefined;
+    this.scene.setTeleopTargets(undefined, []);
     await this.runPlanning(() =>
       this.requireController().planFromRest(this.requireTargets().joints),
     );
+  }
+
+  /** Holds every robot at the ready pose and hands control to the operator. */
+  private startTeleoperation(): void {
+    const session = new TeleoperationSession(this.model);
+    this.teleoperation = session;
+    this.nextControl = CONTROL_PERIOD;
+    this.requireController().holdAt(this.model.readyPose);
+    this.scene.setTeleopTargets(session.getTargets(), []);
+    this.refreshViews();
+  }
+
+  /** Sends one operator command; the clock waits while the worker replans. */
+  private async runTeleoperationCycle(time: number): Promise<void> {
+    const session = this.teleoperation;
+    if (session === undefined) {
+      return;
+    }
+    this.planning = true;
+    const scripted = getElement<HTMLInputElement>('scripted-operator').checked;
+    await session.runCycle(time, this.requireController(), scripted);
+    this.planning = false;
+    this.lastFrame = performance.now();
+  }
+
+  /** Returns the time span the charts, traces, and metrics cover. */
+  private computeViewWindow(): { start: number; end: number } {
+    if (this.mode === 'teleop') {
+      return {
+        start: Math.max(0, this.time - HISTORY_WINDOW),
+        end: Math.max(this.finishTime, this.time),
+      };
+    }
+    return { start: 0, end: this.finishTime + LOOP_PAUSE };
   }
 
   private requireController(): ScenarioController {
@@ -185,22 +256,30 @@ export class App {
       ...(shownTimelines.length > 0 ? shownTimelines : timelines).map(computeFinishTime),
     );
     getElement<HTMLInputElement>('time').max = (this.finishTime + LOOP_PAUSE).toFixed(2);
-    this.scene.setTargets(this.requireTargets(), this.previousTargets);
-    this.scene.setTraces(timelines.map((timeline) => this.computeHandTrace(timeline)));
+    const window = this.computeViewWindow();
+    const session = this.teleoperation;
+    if (session === undefined) {
+      this.scene.setTargets(this.requireTargets(), this.previousTargets);
+    } else {
+      this.scene.setTeleopTargets(session.getTargets(), session.computeTrails());
+    }
+    this.scene.setTraces(timelines.map((timeline) => this.computeHandTrace(timeline, window)));
     this.refreshCharts();
     const metrics = timelines.map((timeline) =>
-      computeTimelineMetrics(timeline, this.model.limits),
+      computeTimelineMetrics(timeline, this.model.limits, window.start),
     );
-    this.renderSummary(metrics);
+    const lags =
+      session === undefined ? undefined : timelines.map((timeline) => session.computeLag(timeline));
+    this.renderSummary(metrics, lags);
     this.renderStatus(metrics);
     this.refreshPhasePlane(timelines);
   }
 
-  private computeHandTrace(timeline: Timeline): HandTrace {
-    const end = computeFinishTime(timeline);
-    const count = Math.max(1, Math.ceil(end * TRACE_RATE));
+  private computeHandTrace(timeline: Timeline, window: { start: number; end: number }): HandTrace {
+    const end = Math.min(computeFinishTime(timeline), window.end);
+    const count = Math.max(1, Math.ceil((end - window.start) * TRACE_RATE));
     const times = Array.from({ length: count + 1 }, (_, index) =>
-      Math.min(index / TRACE_RATE, end),
+      Math.min(window.start + index / TRACE_RATE, end),
     );
     const offsets = computeChainOffsets(this.model);
     const states = times.map((time) => sampleTimeline(timeline, time).position);
@@ -219,8 +298,12 @@ export class App {
   private refreshCharts(): void {
     const joint = Number(getElement<HTMLSelectElement>('joint').value);
     const timelines = this.requireController().getTimelines();
-    const count = Math.ceil((this.finishTime + LOOP_PAUSE) * CHART_RATE);
-    const times = Array.from({ length: count + 1 }, (_, index) => index / CHART_RATE);
+    const window = this.computeViewWindow();
+    const count = Math.ceil((window.end - window.start) * CHART_RATE);
+    const times = Array.from(
+      { length: count + 1 },
+      (_, index) => window.start + index / CHART_RATE,
+    );
     const states = timelines.map((timeline) => times.map((time) => sampleTimeline(timeline, time)));
     const series = (pick: (index: number, stateIndex: number) => number | null) =>
       states.map((_, index) => ({
@@ -287,32 +370,52 @@ export class App {
     drawPhasePlane(getElement<HTMLCanvasElement>('phase-plane'), curves);
   }
 
-  private renderSummary(metrics: TimelineMetrics[]): void {
-    const rows = (pick: (metric: TimelineMetrics) => number | undefined) =>
+  private renderSummary(
+    metrics: TimelineMetrics[],
+    lags: (number | undefined)[] | undefined,
+  ): void {
+    const rows = (pick: (metric: TimelineMetrics, index: number) => number | undefined) =>
       metrics.map((metric, index) => ({
         label: at(SHORT_NAMES, index),
         color: at(SERIES_COLORS, index),
-        value: at(this.visible, index) ? pick(metric) : undefined,
+        value: at(this.visible, index) ? pick(metric, index) : undefined,
       }));
     const specs: [string, BarChartSpec][] = [
       [
         'bar-finish',
-        {
-          title: 'Time to finish',
-          hint: 'Shorter is faster. Time-optimal methods tie for first.',
-          unit: 's',
-          rows: rows((metric) => metric.finishTime),
-        },
+        lags === undefined
+          ? {
+              title: 'Time to finish',
+              hint: 'Shorter is faster. Time-optimal methods tie for first.',
+              unit: 's',
+              rows: rows((metric) => metric.finishTime),
+            }
+          : {
+              title: 'Hand lag behind the operator',
+              hint: `Mean distance from the hand to the latest command over the last ${HISTORY_WINDOW} s. Lower follows more closely.`,
+              unit: 'mm',
+              digits: 0,
+              rows: rows((_, index) => lags[index]),
+            },
       ],
       [
         'bar-compute',
-        {
-          title: 'Computation time, all plans',
-          hint: 'Lower is better for replanning on the fly.',
-          unit: 'ms',
-          digits: 1,
-          rows: rows((metric) => metric.computationTime),
-        },
+        lags === undefined
+          ? {
+              title: 'Computation time, all plans',
+              hint: 'Lower is better for replanning on the fly.',
+              unit: 'ms',
+              digits: 1,
+              rows: rows((metric) => metric.computationTime),
+            }
+          : {
+              title: 'Computation time per command',
+              hint: `Must stay well under the ${CONTROL_PERIOD * 1000} ms command period.`,
+              unit: 'ms',
+              digits: 1,
+              flagAbove: CONTROL_PERIOD * 1000,
+              rows: rows((metric) => metric.meanComputationTime),
+            },
       ],
       [
         'bar-velocity',
@@ -386,6 +489,16 @@ export class App {
   /** Moves the clock forward and fires the scripted and automatic target changes. */
   private advance(step: number): void {
     const next = this.time + step;
+    if (this.mode === 'teleop') {
+      if (next >= this.nextControl) {
+        this.time = this.nextControl;
+        this.nextControl += CONTROL_PERIOD;
+        void this.runTeleoperationCycle(this.time);
+        return;
+      }
+      this.time = next;
+      return;
+    }
     if (this.scriptedSwitchPending && next >= SCRIPTED_SWITCH_TIME) {
       this.scriptedSwitchPending = false;
       this.time = SCRIPTED_SWITCH_TIME;
@@ -411,6 +524,14 @@ export class App {
       return;
     }
     const joints = timelines.map((timeline) => sampleTimeline(timeline, this.time).position);
+    const now = performance.now();
+    if (
+      this.teleoperation !== undefined &&
+      now - this.lastSlowRefresh > TELEOPERATION_REFRESH_INTERVAL
+    ) {
+      this.lastSlowRefresh = now;
+      this.refreshViews();
+    }
     this.scene.render(joints, this.time);
     Object.values(this.charts).forEach((chart) => chart.setTime(this.time));
     getElement<HTMLInputElement>('time').value = this.time.toFixed(2);
@@ -536,14 +657,16 @@ export class App {
   }
 
   /** Shows only the named algorithms everywhere, as if their legend boxes were the only ones checked. */
-  private showOnly(shortNames: readonly string[]): void {
+  private showOnly(shortNames: readonly string[], refresh = true): void {
     document.querySelectorAll<HTMLInputElement>('#legend input').forEach((checkbox, index) => {
       const shown = shortNames.includes(at(SHORT_NAMES, index));
       checkbox.checked = shown;
       this.visible[index] = shown;
       this.scene.setVisible(index, shown);
     });
-    this.refreshViews();
+    if (refresh) {
+      this.refreshViews();
+    }
   }
 
   private buildLegend(): void {
@@ -578,12 +701,13 @@ export class App {
       `<td><span class="rating rating-${rated.rating}">${RATING_MARKS[rated.rating]}</span> ${rated.text}</td>`;
     const header =
       '<tr><th>Algorithm</th><th>In one sentence</th><th>Speed</th><th>Smoothness</th>' +
-      '<th>Stays within limits</th><th>When replanning mid-motion</th><th>Compute time</th></tr>';
+      '<th>Stays within limits</th><th>When replanning mid-motion</th><th>Compute time</th>' +
+      '<th>Teleoperation</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
         `<tr><th scope="row"><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${note.shortName}</th>` +
         `<td class="plain">${note.plain}</td>${cell(note.speed)}${cell(note.smoothness)}` +
-        `${cell(note.limits)}${cell(note.replan)}${cell(note.compute)}</tr>`,
+        `${cell(note.limits)}${cell(note.replan)}${cell(note.compute)}${cell(note.teleoperation)}</tr>`,
     );
     getElement('comparison-table').innerHTML = header + rows.join('');
   }
