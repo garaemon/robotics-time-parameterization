@@ -8,7 +8,7 @@ public import TimeParam.Reachability
 
 Theorem 3 of the TOPP-RA paper states that near a zero-inertia point the
 greedy forward pass loses only `O(Δ)` of travel time. Its proof argues in the
-limit `Δ → 0`. This file proves a discrete, quantitative version with every
+limit `Δ → 0`. This file proves a discrete error-propagation bound with every
 assumption explicit:
 
 * `ApproxDominates i c ε`: at stage `i`, a controllable successor of `x'` is
@@ -26,8 +26,11 @@ assumption explicit:
   `∑ 2 Δ_j (E_j + E_{j+1}) / m³` when the profile keeps `x ≥ m² + E` wherever
   the error is positive.
 
-With `ε_max = O(Δ)`, the strip width of Lemma 4 of the paper, the loss is
-`O(Δ)`. That geometric bound on `ε` is an assumption here.
+The bound is `O(Δ)` only when both `∑ ε = O(Δ)` and `c_j ≤ 1 + K Δ_j` hold.
+Next to a zero-inertia point the gain condition can fail: a constraint with
+a small positive `a` and a negative `b` gives the largest successor a slope
+of `1 + 2 Δ |b| / a`. The paper avoids error propagation there with a strip
+argument (its Lemmas 3 to 5), which this file does not formalize.
 -/
 
 @[expose] public section
@@ -241,12 +244,9 @@ theorem greedy_travelTime_le_add {n : ℕ} {steps : Fin n → ℝ} (h_steps : �
               field_simp
     linarith
 
-/-- Theorem 3 in discrete form: when the greedy pass dominates up to gains
-`c_j ≤ 1 + K Δ_j` and slacks `ε_j`, it loses at most
-`4 L exp (K L) ∑ ε / m³` of travel time against any admissible profile that
-keeps the margin `x ≥ m² + E`, where `L = ∑ Δ`. With `ε` nonzero on `l`
-stages near a zero-inertia point and at most `ε_max = O(Δ)` there, the loss
-is `O(Δ)`. -/
+/-- When the greedy pass dominates up to gains `c_j ≤ 1 + K Δ_j` and slacks
+`ε_j`, it loses at most `4 L exp (K L) ∑ ε / m³` of travel time against any
+admissible profile that keeps the margin `x ≥ m² + E`, where `L = ∑ Δ`. -/
 theorem greedy_loss_le {c ε error : ℕ → ℝ} {K m : ℝ} (h_K : 0 ≤ K) (h_m : 0 < m)
     (h_approx : ∀ i < P.stageCount, P.ApproxDominates i (c i) (ε i))
     (h_gain : ∀ i, 0 ≤ c i) (h_gain_le : ∀ i, c i ≤ 1 + K * P.step i)
