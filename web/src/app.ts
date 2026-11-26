@@ -159,6 +159,7 @@ export class App {
     this.nextAutoMove = AUTO_MOVE_INTERVAL;
     this.scriptedSwitchPending = this.mode === 'moving';
     getElement('figure-eight').hidden = this.mode === 'teleop';
+    getElement('scripted-operator-label').hidden = this.mode !== 'teleop';
     getElement<HTMLInputElement>('time').disabled = this.mode === 'teleop';
     getElement('scenario-hint').textContent = SCENARIO_HINTS[this.mode];
     if (this.mode === 'teleop') {
