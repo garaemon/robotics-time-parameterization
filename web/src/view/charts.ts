@@ -3,14 +3,17 @@
 import uPlot, { type AlignedData, type Options } from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { at } from '../timeparam/vector';
+import { readTheme, type Theme } from './theme';
 
-const AXIS_STYLE = {
-  stroke: '#898781',
-  grid: { stroke: '#2c2c2a', width: 1 },
-  ticks: { stroke: '#383835', width: 1 },
-  font: '11px system-ui, sans-serif',
-};
-const LIMIT_COLOR = '#898781';
+/** Returns uPlot axis colors for the current theme. */
+function buildAxisStyle(theme: Theme) {
+  return {
+    stroke: theme.inkMuted,
+    grid: { stroke: theme.hairline, width: 1 },
+    ticks: { stroke: theme.axis, width: 1 },
+    font: '11px system-ui, sans-serif',
+  };
+}
 
 export interface ChartSeries {
   readonly label: string;
@@ -48,6 +51,9 @@ export class TimeChart {
   }
 
   setData(data: ChartData): void {
+    const theme = readTheme();
+    const axisStyle = buildAxisStyle(theme);
+    const limitColor = theme.inkMuted;
     const aligned: AlignedData = [
       data.times,
       ...data.series.map((series) => series.values),
@@ -60,8 +66,8 @@ export class TimeChart {
       cursor: { drag: { x: false, y: false }, points: { size: 5 } },
       scales: { x: { time: false }, y: { range: [-data.range, data.range] } },
       axes: [
-        { ...AXIS_STYLE, label: 'time (s)', labelSize: 16, labelFont: AXIS_STYLE.font },
-        { ...AXIS_STYLE, label: this.unit, labelSize: 16, labelFont: AXIS_STYLE.font, size: 50 },
+        { ...axisStyle, label: 'time (s)', labelSize: 16, labelFont: axisStyle.font },
+        { ...axisStyle, label: this.unit, labelSize: 16, labelFont: axisStyle.font, size: 50 },
       ],
       series: [
         { label: 't', value: (_, value) => (value === null ? '' : `${value.toFixed(2)} s`) },
@@ -72,8 +78,8 @@ export class TimeChart {
           show: !this.hidden[index],
           value: (_: uPlot, value: number | null) => (value === null ? '' : value.toFixed(2)),
         })),
-        { label: 'limit', stroke: LIMIT_COLOR, width: 1, dash: [4, 4], points: { show: false } },
-        { label: '', stroke: LIMIT_COLOR, width: 1, dash: [4, 4], points: { show: false } },
+        { label: 'limit', stroke: limitColor, width: 1, dash: [4, 4], points: { show: false } },
+        { label: '', stroke: limitColor, width: 1, dash: [4, 4], points: { show: false } },
       ],
     };
     this.plot?.destroy();
@@ -139,8 +145,9 @@ export function drawPhasePlane(canvas: HTMLCanvasElement, curves: readonly Phase
   const toX = (position: number): number => margin.left + position * plotWidth;
   const toY = (speed: number): number =>
     margin.top + plotHeight * (1 - Math.min(speed, peak) / peak);
-  context.strokeStyle = '#2c2c2a';
-  context.fillStyle = '#898781';
+  const theme = readTheme();
+  context.strokeStyle = theme.hairline;
+  context.fillStyle = theme.inkMuted;
   context.font = '11px system-ui, sans-serif';
   for (let tick = 0; tick <= 4; tick++) {
     const y = toY((peak * tick) / 4);

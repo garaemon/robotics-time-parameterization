@@ -17,7 +17,8 @@ import { createWorkerPlanner } from './scenario/workerPlanner';
 import { buildAlgorithms } from './timeparam';
 import { at } from './timeparam/vector';
 import { drawPhasePlane, renderBarChart, TimeChart, type BarChartSpec } from './view/charts';
-import { ALGORITHM_NOTES, SERIES_COLORS, type RatedCell, type Rating } from './view/palette';
+import { ALGORITHM_NOTES, type RatedCell, type Rating } from './view/palette';
+import { getSeriesVariable, readTheme, watchTheme } from './view/theme';
 import { SceneView, type HandTrace, type ViewMode } from './view/sceneView';
 
 type ScenarioMode = 'rest' | 'moving' | 'teleop';
@@ -108,7 +109,7 @@ export class App {
     this.scene = new SceneView(
       getElement('viewport'),
       getElement('tile-labels'),
-      SERIES_COLORS,
+      readTheme(),
       SHORT_NAMES,
     );
     this.charts = {
@@ -123,6 +124,12 @@ export class App {
         this.teleoperation.dragging = dragging;
       }
     };
+    watchTheme(() => {
+      this.scene.applyTheme(readTheme());
+      if (this.controller !== undefined) {
+        this.refreshViews();
+      }
+    });
     this.buildLegend();
     this.buildComparison();
     this.buildNotes();
@@ -305,10 +312,11 @@ export class App {
       (_, index) => window.start + index / CHART_RATE,
     );
     const states = timelines.map((timeline) => times.map((time) => sampleTimeline(timeline, time)));
+    const theme = readTheme();
     const series = (pick: (index: number, stateIndex: number) => number | null) =>
       states.map((_, index) => ({
         label: at(SHORT_NAMES, index),
-        color: at(SERIES_COLORS, index),
+        color: at(theme.series, index),
         values: times.map((__, stateIndex) => pick(index, stateIndex)),
       }));
     const { velocity, acceleration, jerk } = this.model.limits;
@@ -350,6 +358,7 @@ export class App {
   }
 
   private refreshPhasePlane(timelines: readonly Timeline[]): void {
+    const theme = readTheme();
     const curves = timelines.flatMap((timeline, index) => {
       const profile = timeline.at(-1)?.plan.phaseProfile;
       if (profile === undefined || !at(this.visible, index)) {
@@ -358,7 +367,7 @@ export class App {
       const length = at(profile.grid, profile.grid.length - 1);
       return [
         {
-          color: at(SERIES_COLORS, index),
+          color: at(theme.series, index),
           positions: profile.grid.map((s) => s / length),
           speeds: profile.squaredSpeeds.map((value) => Math.sqrt(Math.max(value, 0))),
           ceiling: profile.maximumVelocityCurve.map((value) =>
@@ -377,7 +386,7 @@ export class App {
     const rows = (pick: (metric: TimelineMetrics, index: number) => number | undefined) =>
       metrics.map((metric, index) => ({
         label: at(SHORT_NAMES, index),
-        color: at(SERIES_COLORS, index),
+        color: getSeriesVariable(index),
         value: at(this.visible, index) ? pick(metric, index) : undefined,
       }));
     const specs: [string, BarChartSpec][] = [
@@ -689,7 +698,7 @@ export class App {
       label.append(checkbox);
       label.insertAdjacentHTML(
         'beforeend',
-        `<span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span>${name}${badge}`,
+        `<span class="swatch" style="background:${getSeriesVariable(index)}"></span>${name}${badge}`,
       );
       legend.append(label);
     });
@@ -705,7 +714,7 @@ export class App {
       '<th>Teleoperation</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
-        `<tr><th scope="row"><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${note.shortName}</th>` +
+        `<tr><th scope="row"><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${note.shortName}</th>` +
         `<td class="plain">${note.plain}</td>${cell(note.speed)}${cell(note.smoothness)}` +
         `${cell(note.limits)}${cell(note.replan)}${cell(note.compute)}${cell(note.teleoperation)}</tr>`,
     );
@@ -716,7 +725,7 @@ export class App {
     const header = '<tr><th>Short name</th><th>Full name</th><th>How it works</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
-        `<tr><td><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${note.shortName}</td>` +
+        `<tr><td><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${note.shortName}</td>` +
         `<td>${note.fullName}</td><td>${note.detail}</td></tr>`,
     );
     getElement('notes').innerHTML = header + rows.join('');

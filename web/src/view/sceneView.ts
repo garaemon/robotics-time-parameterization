@@ -26,6 +26,7 @@ import type { RobotModel } from '../robots/models';
 import type { FigureEightTargets } from '../scenario/figureEight';
 import { at } from '../timeparam/vector';
 import { RobotView } from './robotView';
+import { getSeriesVariable, type Theme } from './theme';
 
 export type ViewMode = 'overlay' | 'tiles';
 
@@ -42,7 +43,6 @@ interface TraceLines {
 }
 
 const OVERLAY_OPACITY = 0.5;
-const BACKGROUND = 0x121315;
 
 function buildLine(points: Vector3[], material: LineBasicMaterial | LineDashedMaterial): Line {
   const geometry = new BufferGeometry().setFromPoints(points);
@@ -64,6 +64,8 @@ export class SceneView {
   private readonly traceGroup = new Group();
   private mode: ViewMode = 'overlay';
   private visible: boolean[] = [];
+  private model: RobotModel | undefined;
+  private grid: GridHelper;
   private readonly teleopGroup = new Group();
   private handles: Mesh[] = [];
   private dragging: { chainIndex: number; plane: Plane } | undefined;
@@ -75,7 +77,7 @@ export class SceneView {
   constructor(
     private readonly container: HTMLElement,
     private readonly labelLayer: HTMLElement,
-    private readonly colors: readonly string[],
+    private theme: Theme,
     private readonly names: readonly string[],
   ) {
     this.renderer = new WebGLRenderer({ antialias: true });
@@ -85,24 +87,52 @@ export class SceneView {
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.scene.background = new Color(BACKGROUND);
+    this.scene.background = new Color(theme.sceneBackground);
     this.scene.add(new AmbientLight(0xffffff, 0.9));
     const sun = new DirectionalLight(0xffffff, 1.6);
     sun.position.set(2, -1.5, 3);
     this.scene.add(sun);
-    const grid = new GridHelper(3, 30, 0x3a3c40, 0x26282b);
-    grid.rotation.x = Math.PI / 2;
-    this.scene.add(grid, this.targetGroup, this.traceGroup, this.teleopGroup);
+    this.grid = this.buildGrid();
+    this.scene.add(this.grid, this.targetGroup, this.traceGroup, this.teleopGroup);
     this.bindDragging();
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
 
+  private buildGrid(): GridHelper {
+    const grid = new GridHelper(3, 30, this.theme.gridMajor, this.theme.gridMinor);
+    grid.rotation.x = Math.PI / 2;
+    return grid;
+  }
+
+  /** Recolors the scene for the viewer's light or dark theme, keeping the camera. */
+  applyTheme(theme: Theme): void {
+    this.theme = theme;
+    this.scene.background = new Color(theme.sceneBackground);
+    this.scene.remove(this.grid);
+    this.grid = this.buildGrid();
+    this.scene.add(this.grid);
+    if (this.model !== undefined) {
+      this.buildRobots(this.model);
+    }
+    this.updateLabels();
+  }
+
+  private buildRobots(model: RobotModel): void {
+    this.robots.forEach((robot) => this.scene.remove(robot.root));
+    this.robots = this.theme.series.map(
+      (color) => new RobotView(model, color, this.theme.robotBody),
+    );
+    this.robots.forEach((robot) => {
+      robot.setOpacity(this.mode === 'overlay' ? OVERLAY_OPACITY : 1);
+      this.scene.add(robot.root);
+    });
+  }
+
   /** Replaces the robots and aims the camera at the model's workspace. */
   setModel(model: RobotModel): void {
-    this.robots.forEach((robot) => this.scene.remove(robot.root));
-    this.robots = this.colors.map((color) => new RobotView(model, color));
-    this.robots.forEach((robot) => this.scene.add(robot.root));
+    this.model = model;
+    this.buildRobots(model);
     this.visible = this.robots.map(() => true);
     const focus = model.hasHumanoidBody ? new Vector3(0.25, 0, 1.05) : new Vector3(0.35, 0, 0.38);
     const distance = model.hasHumanoidBody ? 2.3 : 1.5;
@@ -132,10 +162,14 @@ export class SceneView {
   /** Draws the current target loop, its waypoints, and the previous loop dimmed. */
   setTargets(current: FigureEightTargets, previous?: FigureEightTargets): void {
     this.targetGroup.clear();
-    const dashed = new LineDashedMaterial({ color: 0xe8e6df, dashSize: 0.015, gapSize: 0.01 });
+    const dashed = new LineDashedMaterial({
+      color: this.theme.targetLine,
+      dashSize: 0.015,
+      gapSize: 0.01,
+    });
     current.curves.forEach((curve) => this.targetGroup.add(buildLine(curve, dashed)));
     const dotGeometry = new SphereGeometry(0.008, 10, 6);
-    const dotMaterial = new MeshBasicMaterial({ color: 0xe8e6df });
+    const dotMaterial = new MeshBasicMaterial({ color: this.theme.targetLine });
     current.poses.forEach((poses) =>
       poses.forEach((pose) => {
         const dot = new Mesh(dotGeometry, dotMaterial);
@@ -144,7 +178,11 @@ export class SceneView {
       }),
     );
     if (previous !== undefined) {
-      const faded = new LineBasicMaterial({ color: 0x6b6a66, transparent: true, opacity: 0.6 });
+      const faded = new LineBasicMaterial({
+        color: this.theme.previousTarget,
+        transparent: true,
+        opacity: 0.6,
+      });
       previous.curves.forEach((curve) => this.targetGroup.add(buildLine(curve, faded)));
     }
   }
@@ -153,7 +191,7 @@ export class SceneView {
   setTraces(traces: readonly HandTrace[]): void {
     this.traceGroup.clear();
     this.traces = traces.map((trace, index) => {
-      const color = at(this.colors, index);
+      const color = at(this.theme.series, index);
       const plannedMaterial = new LineBasicMaterial({ color, transparent: true, opacity: 0.25 });
       const executedMaterial = new LineBasicMaterial({ color });
       const planned = trace.chains.map((points) => buildLine(points, plannedMaterial));
@@ -220,14 +258,14 @@ export class SceneView {
       this.handles = [];
       return;
     }
-    const material = new MeshBasicMaterial({ color: 0xf4d35e });
+    const material = new MeshBasicMaterial({ color: this.theme.handle });
     this.handles = positions.map((position) => {
       const handle = new Mesh(new SphereGeometry(0.03, 24, 12), material);
       handle.position.copy(position);
       return handle;
     });
     const trailMaterial = new LineDashedMaterial({
-      color: 0xf4d35e,
+      color: this.theme.handle,
       dashSize: 0.01,
       gapSize: 0.008,
     });
@@ -344,7 +382,7 @@ export class SceneView {
       label.className = 'tile-label';
       label.style.left = `${tile.left + 8}px`;
       label.style.top = `${tile.top + 6}px`;
-      label.innerHTML = `<span class="swatch" style="background:${at(this.colors, tile.algorithmIndex)}"></span>${at(this.names, tile.algorithmIndex)}`;
+      label.innerHTML = `<span class="swatch" style="background:${getSeriesVariable(tile.algorithmIndex)}"></span>${at(this.names, tile.algorithmIndex)}`;
       this.labelLayer.append(label);
     });
   }

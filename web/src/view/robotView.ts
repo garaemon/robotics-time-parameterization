@@ -53,6 +53,7 @@ export class RobotView {
   constructor(
     private readonly model: RobotModel,
     color: string,
+    bodyColor: string,
   ) {
     const tint = new Color(color);
     this.linkMaterial = new MeshStandardMaterial({ color: tint, metalness: 0.2, roughness: 0.45 });
@@ -62,7 +63,7 @@ export class RobotView {
       roughness: 0.5,
     });
     this.bodyMaterial = new MeshStandardMaterial({
-      color: 0x5b5d63,
+      color: bodyColor,
       metalness: 0.1,
       roughness: 0.7,
     });

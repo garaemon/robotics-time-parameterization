@@ -1,19 +1,4 @@
-/** Per-algorithm colors and notes shown in the UI. */
-
-/**
- * Categorical slots 1-7 of the dataviz reference palette, dark-mode steps.
- * The order is the colorblind-safety mechanism: adjacent slots stay apart
- * under simulated color vision deficiency, so keep it fixed.
- */
-export const SERIES_COLORS: readonly string[] = [
-  '#3987e5',
-  '#d95926',
-  '#199e70',
-  '#c98500',
-  '#d55181',
-  '#0ca30c',
-  '#9085e9',
-];
+/** Per-algorithm notes shown in the UI. Colors live in style.css as --series-N. */
 
 export type Rating = 'good' | 'fair' | 'poor';
 
