@@ -37,7 +37,6 @@ const NAMES = buildAlgorithms({ intervalCount: 1, waypointSampleCount: 4 }).map(
   (algorithm) => algorithm.name,
 );
 const SHORT_NAMES = ALGORITHM_NOTES.map((note) => note.shortName);
-const HIDDEN_BY_DEFAULT: readonly string[] = ['Jerk-limited'];
 /** A shape per rating, so the table does not rely on color alone. */
 const RATING_MARKS: Record<Rating, string> = { good: '●', fair: '◐', poor: '○' };
 
@@ -88,9 +87,7 @@ export class App {
   private nextAutoMove = AUTO_MOVE_INTERVAL;
   private lastFrame = performance.now();
   private finishTime = 0;
-  // The jerk-limited planner stops at every waypoint and takes about twice as
-  // long, which stretches the shared time axis, so it starts hidden.
-  private readonly visible = SHORT_NAMES.map((name) => !HIDDEN_BY_DEFAULT.includes(name));
+  private readonly visible = SHORT_NAMES.map(() => true);
   private readonly scene: SceneView;
   private readonly charts: { velocity: TimeChart; acceleration: TimeChart; jerk: TimeChart };
   private teleoperation: TeleoperationSession | undefined;
