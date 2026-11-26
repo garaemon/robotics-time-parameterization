@@ -32,6 +32,7 @@ const NAMES = buildAlgorithms({ intervalCount: 1, waypointSampleCount: 4 }).map(
   (algorithm) => algorithm.name,
 );
 const SHORT_NAMES = ALGORITHM_NOTES.map((note) => note.shortName);
+const HIDDEN_BY_DEFAULT: readonly string[] = ['Jerk-limited'];
 /** A shape per rating, so the table does not rely on color alone. */
 const RATING_MARKS: Record<Rating, string> = { good: '●', fair: '◐', poor: '○' };
 
@@ -76,7 +77,9 @@ export class App {
   private nextAutoMove = AUTO_MOVE_INTERVAL;
   private lastFrame = performance.now();
   private finishTime = 0;
-  private readonly visible = NAMES.map(() => true);
+  // The jerk-limited planner stops at every waypoint and takes about twice as
+  // long, which stretches the shared time axis, so it starts hidden.
+  private readonly visible = SHORT_NAMES.map((name) => !HIDDEN_BY_DEFAULT.includes(name));
   private readonly scene: SceneView;
   private readonly charts: { velocity: TimeChart; acceleration: TimeChart; jerk: TimeChart };
   private readonly planner = createWorkerPlanner(() => ({
@@ -176,7 +179,11 @@ export class App {
 
   private refreshViews(): void {
     const timelines = this.requireController().getTimelines();
-    this.finishTime = Math.max(...timelines.map(computeFinishTime));
+    const shownTimelines = timelines.filter((_, index) => at(this.visible, index));
+    // Hidden algorithms do not stretch the time axis or the playback loop.
+    this.finishTime = Math.max(
+      ...(shownTimelines.length > 0 ? shownTimelines : timelines).map(computeFinishTime),
+    );
     getElement<HTMLInputElement>('time').max = (this.finishTime + LOOP_PAUSE).toFixed(2);
     this.scene.setTargets(this.requireTargets(), this.previousTargets);
     this.scene.setTraces(timelines.map((timeline) => this.computeHandTrace(timeline)));
@@ -545,7 +552,7 @@ export class App {
       const label = document.createElement('label');
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
-      checkbox.checked = true;
+      checkbox.checked = at(this.visible, index);
       checkbox.addEventListener('change', () => {
         this.visible[index] = checkbox.checked;
         this.scene.setVisible(index, checkbox.checked);

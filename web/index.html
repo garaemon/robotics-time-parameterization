@@ -45,8 +45,9 @@
           <h2>Try this</h2>
           <ol class="steps">
             <li>
-              Watch the seven tiles below. Each robot follows the same figure eight with a different
-              algorithm.
+              Watch the tiles below. Each robot follows the same figure eight with a different
+              algorithm. Tick or untick an algorithm next to Show, under the playback bar, to show
+              or hide it. The slow jerk-limited planner starts hidden.
             </li>
             <li>
               Press <button id="try-moving" type="button">Replan while moving</button>. At 1.5 s the
@@ -207,7 +208,10 @@
             <li>Drag to orbit, scroll to zoom.</li>
           </ul>
         </section>
-        <section id="legend" class="legend" aria-label="Algorithms shown"></section>
+        <section class="legend-row">
+          <span class="legend-title">Show:</span>
+          <div id="legend" class="legend" aria-label="Algorithms shown"></div>
+        </section>
         <section id="comparison" class="comparison">
           <h2>How the seven algorithms compare</h2>
           <p class="section-hint">
