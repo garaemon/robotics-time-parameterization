@@ -132,7 +132,7 @@ export function drawPhasePlane(canvas: HTMLCanvasElement, curves: readonly Phase
   }
   context.scale(ratio, ratio);
   context.clearRect(0, 0, width, height);
-  const margin = { left: 46, right: 10, top: 10, bottom: 30 };
+  const margin = { left: 58, right: 10, top: 10, bottom: 30 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
   const peak = Math.max(0.1, ...curves.flatMap((curve) => curve.speeds)) * 1.25;
@@ -148,9 +148,18 @@ export function drawPhasePlane(canvas: HTMLCanvasElement, curves: readonly Phase
     context.moveTo(margin.left, y);
     context.lineTo(width - margin.right, y);
     context.stroke();
-    context.fillText(((peak * tick) / 4).toFixed(2), 6, y + 4);
+    context.fillText(((peak * tick) / 4).toFixed(2), 22, y + 4);
   }
-  context.fillText('path position s / length', margin.left + plotWidth / 2 - 60, height - 8);
+  context.fillText(
+    'progress along the path (0 = start, 1 = end)',
+    margin.left + plotWidth / 2 - 110,
+    height - 8,
+  );
+  context.save();
+  context.translate(12, margin.top + plotHeight / 2 + 70);
+  context.rotate(-Math.PI / 2);
+  context.fillText('path speed, path units per s', 0, 0);
+  context.restore();
   for (const curve of curves) {
     context.strokeStyle = curve.color;
     context.lineWidth = 1;
@@ -196,6 +205,12 @@ export interface BarRow {
 
 export interface BarChartSpec {
   readonly title: string;
+  /** One line that says what a good value looks like. */
+  readonly hint: string;
+  /** Values above this get an "over limit" flag. */
+  readonly flagAbove?: number;
+  /** Shown instead of the bars when no row has a value. */
+  readonly emptyText?: string;
   readonly unit: string;
   readonly rows: readonly BarRow[];
   /** Draws a reference line, such as the limit at 1.0. */
@@ -207,6 +222,11 @@ export interface BarChartSpec {
 /** Renders a small horizontal bar chart as HTML. */
 export function renderBarChart(container: HTMLElement, spec: BarChartSpec): void {
   const values = spec.rows.flatMap((row) => (row.value === undefined ? [] : [row.value]));
+  const heading = `<h3>${spec.title}</h3><p class="bar-hint">${spec.hint}</p>`;
+  if (values.length === 0 && spec.emptyText !== undefined) {
+    container.innerHTML = `${heading}<p class="bar-empty">${spec.emptyText}</p>`;
+    return;
+  }
   const scaleValue = (value: number): number =>
     spec.logarithmic ? Math.log10(Math.max(value, 1e-3)) + 3 : value;
   const largest = Math.max(
@@ -219,15 +239,18 @@ export function renderBarChart(container: HTMLElement, spec: BarChartSpec): void
       const width = row.value === undefined ? 0 : (100 * scaleValue(row.value)) / largest;
       const text =
         row.value === undefined ? 'n/a' : `${row.value.toFixed(spec.digits ?? 2)} ${spec.unit}`;
+      const flagged =
+        spec.flagAbove !== undefined && row.value !== undefined && row.value > spec.flagAbove;
+      const flag = flagged ? '<span class="bar-flag">▲ over</span>' : '';
       return `<div class="bar-row" title="${row.label}: ${text}">
         <span class="bar-label">${row.label}</span>
         <span class="bar-track"><span class="bar-fill" style="width:${width}%;background:${row.color}"></span></span>
-        <span class="bar-value">${text}</span></div>`;
+        <span class="bar-value">${flag}${text}</span></div>`;
     })
     .join('');
   const reference =
     spec.reference === undefined
       ? ''
       : `<span class="bar-reference" style="left:calc(var(--label-width) + (100% - var(--label-width) - var(--value-width)) * ${scaleValue(spec.reference) / largest})"></span>`;
-  container.innerHTML = `<h3>${spec.title}</h3><div class="bar-body">${reference}${rows}</div>`;
+  container.innerHTML = `${heading}<div class="bar-body">${reference}${rows}</div>`;
 }

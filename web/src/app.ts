@@ -15,7 +15,7 @@ import { createWorkerPlanner } from './scenario/workerPlanner';
 import { buildAlgorithms } from './timeparam';
 import { at } from './timeparam/vector';
 import { drawPhasePlane, renderBarChart, TimeChart, type BarChartSpec } from './view/charts';
-import { ALGORITHM_NOTES, SERIES_COLORS } from './view/palette';
+import { ALGORITHM_NOTES, SERIES_COLORS, type RatedCell, type Rating } from './view/palette';
 import { SceneView, type HandTrace, type ViewMode } from './view/sceneView';
 
 type ScenarioMode = 'rest' | 'moving';
@@ -32,6 +32,8 @@ const NAMES = buildAlgorithms({ intervalCount: 1, waypointSampleCount: 4 }).map(
   (algorithm) => algorithm.name,
 );
 const SHORT_NAMES = ALGORITHM_NOTES.map((note) => note.shortName);
+/** A shape per rating, so the table does not rely on color alone. */
+const RATING_MARKS: Record<Rating, string> = { good: '●', fair: '◐', poor: '○' };
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -95,8 +97,10 @@ export class App {
       jerk: new TimeChart(getElement('chart-jerk'), 'rad/s³'),
     };
     this.buildLegend();
+    this.buildComparison();
     this.buildNotes();
     this.bindControls();
+    this.scene.setMode(readRadio('view') as ViewMode);
   }
 
   async start(): Promise<void> {
@@ -119,8 +123,8 @@ export class App {
     this.scriptedSwitchPending = this.mode === 'moving';
     getElement('scenario-hint').textContent =
       this.mode === 'moving'
-        ? `The target jumps at ${SCRIPTED_SWITCH_TIME} s, and every algorithm replans from its own state. Move the target any time to replan again.`
-        : 'Every change of the target replans from rest at the home pose.';
+        ? `At ${SCRIPTED_SWITCH_TIME} s the target jumps, and each robot replans from wherever it is, at the speed it has. Change the target any time to replan again.`
+        : 'The robot starts still at a home pose. Every change of the target starts over from there.';
     await this.runPlanning(() =>
       this.requireController().planFromRest(this.requireTargets().joints),
     );
@@ -286,12 +290,18 @@ export class App {
     const specs: [string, BarChartSpec][] = [
       [
         'bar-finish',
-        { title: 'Time to finish', unit: 's', rows: rows((metric) => metric.finishTime) },
+        {
+          title: 'Time to finish',
+          hint: 'Shorter is faster. Time-optimal methods tie for first.',
+          unit: 's',
+          rows: rows((metric) => metric.finishTime),
+        },
       ],
       [
         'bar-compute',
         {
-          title: 'Computation time (all plans)',
+          title: 'Computation time, all plans',
+          hint: 'Lower is better for replanning on the fly.',
           unit: 'ms',
           digits: 1,
           rows: rows((metric) => metric.computationTime),
@@ -301,8 +311,10 @@ export class App {
         'bar-velocity',
         {
           title: 'Peak velocity / limit',
+          hint: '1.00 or less keeps every joint within its speed limit.',
           unit: '',
           reference: 1,
+          flagAbove: 1.02,
           rows: rows((metric) => metric.velocityUsage),
         },
       ],
@@ -310,15 +322,18 @@ export class App {
         'bar-acceleration',
         {
           title: 'Peak acceleration / limit',
+          hint: '1.00 or less is within the limit. Small overshoots come from the grid.',
           unit: '',
           reference: 1,
+          flagAbove: 1.2,
           rows: rows((metric) => metric.accelerationUsage),
         },
       ],
       [
         'bar-jerk',
         {
-          title: 'Peak jerk / limit (log scale)',
+          title: 'Peak jerk / limit, log scale',
+          hint: 'Only the jerk-limited planner enforces this limit. Large values mean shaking.',
           unit: '',
           reference: 1,
           logarithmic: true,
@@ -330,7 +345,10 @@ export class App {
         'bar-jump',
         {
           title: 'Velocity jump at a replan',
+          hint: 'Should be 0. A jump is an instant change of speed that no motor can make.',
           unit: 'rad/s',
+          flagAbove: 0.05,
+          emptyText: 'Choose "Replan while moving" to measure this.',
           rows: rows((metric) => metric.velocityJump),
         },
       ],
@@ -469,6 +487,11 @@ export class App {
         input.addEventListener('change', () => this.scene.setMode(readRadio('view') as ViewMode)),
       );
     getElement('joint').addEventListener('change', () => this.refreshCharts());
+    getElement('try-moving').addEventListener('click', () => {
+      getElement<HTMLInputElement>('scenario-moving').checked = true;
+      void this.resetScenario();
+      getElement('viewport').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
     this.bindPlayback();
   }
 
@@ -527,13 +550,28 @@ export class App {
     });
   }
 
-  private buildNotes(): void {
+  /** Fills the plain-language table that rates every algorithm on five questions. */
+  private buildComparison(): void {
+    const cell = (rated: RatedCell): string =>
+      `<td><span class="rating rating-${rated.rating}">${RATING_MARKS[rated.rating]}</span> ${rated.text}</td>`;
     const header =
-      '<tr><th>Algorithm</th><th>Family</th><th>Continues a moving start</th><th>What to look for</th></tr>';
+      '<tr><th>Algorithm</th><th>In one sentence</th><th>Speed</th><th>Smoothness</th>' +
+      '<th>Stays within limits</th><th>When replanning mid-motion</th><th>Compute time</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
-        `<tr><td><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${at(NAMES, index)}</td>` +
-        `<td>${note.family}</td><td>${note.restOnly ? 'No, restarts from rest' : 'Yes'}</td><td>${note.note}</td></tr>`,
+        `<tr><th scope="row"><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${note.shortName}</th>` +
+        `<td class="plain">${note.plain}</td>${cell(note.speed)}${cell(note.smoothness)}` +
+        `${cell(note.limits)}${cell(note.replan)}${cell(note.compute)}</tr>`,
+    );
+    getElement('comparison-table').innerHTML = header + rows.join('');
+  }
+
+  private buildNotes(): void {
+    const header = '<tr><th>Short name</th><th>Full name</th><th>How it works</th></tr>';
+    const rows = ALGORITHM_NOTES.map(
+      (note, index) =>
+        `<tr><td><span class="swatch" style="background:${at(SERIES_COLORS, index)}"></span> ${note.shortName}</td>` +
+        `<td>${note.fullName}</td><td>${note.detail}</td></tr>`,
     );
     getElement('notes').innerHTML = header + rows.join('');
   }

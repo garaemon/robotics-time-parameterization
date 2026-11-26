@@ -15,57 +15,133 @@ export const SERIES_COLORS: readonly string[] = [
   '#9085e9',
 ];
 
+export type Rating = 'good' | 'fair' | 'poor';
+
+export interface RatedCell {
+  readonly rating: Rating;
+  readonly text: string;
+}
+
 export interface AlgorithmNote {
   readonly shortName: string;
-  readonly family: string;
-  /** What to look for in the demo. */
-  readonly note: string;
+  readonly fullName: string;
+  /** One plain sentence a newcomer can repeat to a friend. */
+  readonly plain: string;
+  /** How the method works, with its terms of art. */
+  readonly detail: string;
   /** True when the algorithm cannot continue a nonzero start velocity. */
   readonly restOnly: boolean;
+  readonly speed: RatedCell;
+  readonly smoothness: RatedCell;
+  readonly limits: RatedCell;
+  readonly replan: RatedCell;
+  readonly compute: RatedCell;
 }
+
+const FASTEST: RatedCell = { rating: 'good', text: 'Fastest' };
+const JERKY: RatedCell = { rating: 'poor', text: 'Jerky' };
+const WITHIN: RatedCell = { rating: 'good', text: 'Within' };
+const KEEPS_GOING: RatedCell = { rating: 'good', text: 'Keeps its speed' };
+const STOPS: RatedCell = { rating: 'poor', text: 'Speed jumps to 0' };
 
 /** Notes in the order of buildAlgorithms(). */
 export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
   {
     shortName: 'TOPP-RA',
-    family: 'Path-based, time-optimal',
-    note: 'Reachability analysis on the spline path. Bang-bang acceleration, so jerk spikes.',
+    fullName: 'Time-Optimal Path Parameterization by Reachability Analysis',
+    plain:
+      'Finds the fastest timing along the smooth path by speeding up and braking as hard as the limits allow.',
+    detail:
+      'Works backward to find which speeds can still stop in time, then forward, always taking the largest safe acceleration. The acceleration switches between its extremes (bang-bang), so jerk spikes.',
     restOnly: false,
+    speed: FASTEST,
+    smoothness: JERKY,
+    limits: WITHIN,
+    replan: KEEPS_GOING,
+    compute: { rating: 'good', text: 'Fast' },
   },
   {
     shortName: 'Convex',
-    family: 'Path-based, time-optimal',
-    note: 'The same optimum as TOPP-RA, solved as a convex program. Slowest to compute.',
+    fullName: 'Convex optimization (Verscheure et al.)',
+    plain:
+      'Gets the same fastest timing as TOPP-RA by handing the problem to a general optimization solver.',
+    detail:
+      'Writes the travel time as a convex function of the squared path speed and minimizes it under the limits. Any convex solver works; here a log-barrier method.',
     restOnly: false,
+    speed: FASTEST,
+    smoothness: JERKY,
+    limits: WITHIN,
+    replan: KEEPS_GOING,
+    compute: { rating: 'poor', text: 'Slowest' },
   },
   {
     shortName: 'NI',
-    family: 'Path-based, time-optimal',
-    note: 'Phase-plane integration. Matches TOPP-RA as the grid gets finer.',
+    fullName: 'Numerical integration in the phase plane',
+    plain:
+      'The classic way to the fastest timing: accelerate fully forward, brake fully backward, take whichever is lower.',
+    detail:
+      'Integrates maximum-acceleration and maximum-deceleration curves in the phase plane and keeps their lower envelope. Matches TOPP-RA as the grid gets finer.',
     restOnly: false,
+    speed: FASTEST,
+    smoothness: JERKY,
+    limits: WITHIN,
+    replan: KEEPS_GOING,
+    compute: { rating: 'good', text: 'Fast' },
   },
   {
     shortName: 'TOTG',
-    family: 'Waypoint blends, time-optimal',
-    note: 'Straight lines with circular blends, so the hand cuts corners. Starts from rest only.',
+    fullName: 'Time-Optimal Trajectory Generation (MoveIt default)',
+    plain:
+      'Joins the waypoints with straight lines and small arcs, then times that path as fast as possible.',
+    detail:
+      'Replaces each corner with a circular blend, so the hand cuts corners instead of following the spline. Like MoveIt, it assumes the robot starts at rest.',
     restOnly: true,
+    speed: FASTEST,
+    smoothness: JERKY,
+    limits: WITHIN,
+    replan: STOPS,
+    compute: { rating: 'good', text: 'Fast' },
   },
   {
     shortName: 'IPTP',
-    family: 'Waypoint timing',
-    note: 'Checks limits only at waypoints; the quintic between them can overshoot. Rest only.',
+    fullName: 'Iterative Parabolic Time Parameterization (older MoveIt)',
+    plain:
+      'Stretches the time between waypoints until the limits hold at the waypoints, ignoring what happens between them.',
+    detail:
+      'Checks finite-difference accelerations only at waypoints. The quintic curve a controller draws between them overshoots the acceleration limit. Assumes a rest start.',
     restOnly: true,
+    speed: FASTEST,
+    smoothness: JERKY,
+    limits: { rating: 'poor', text: 'Breaks acceleration' },
+    replan: STOPS,
+    compute: { rating: 'good', text: 'Fastest' },
   },
   {
     shortName: 'ISP',
-    family: 'Waypoint timing',
-    note: 'Clamped cubic spline in time. Continues the start velocity, but not time-optimal.',
+    fullName: 'Iterative Spline Parameterization (MoveIt)',
+    plain:
+      'Fits a smooth curve through the waypoints in time and stretches it until the limits hold.',
+    detail:
+      'Fits a clamped cubic spline in time and lengthens segments until the knot accelerations fit. Acceleration is continuous, so jerk is moderate. Not time-optimal.',
     restOnly: false,
+    speed: { rating: 'fair', text: 'About 10% slower' },
+    smoothness: { rating: 'fair', text: 'Moderate' },
+    limits: WITHIN,
+    replan: KEEPS_GOING,
+    compute: { rating: 'good', text: 'Fast' },
   },
   {
     shortName: 'Jerk-limited',
-    family: 'Online, jerk-limited',
-    note: 'Ruckig-style S-curves with bounded jerk. Stops at every waypoint, like Ruckig without waypoint support.',
+    fullName: 'Jerk-limited S-curves (Ruckig-style)',
+    plain:
+      'Also limits jerk, so the motion is smooth and gentle, but it stops at every waypoint and takes about twice as long.',
+    detail:
+      'Plans S-shaped velocity profiles with bounded jerk from any state, like Ruckig. The free Ruckig has no waypoint support, so it comes to rest at each waypoint.',
     restOnly: false,
+    speed: { rating: 'poor', text: 'About 2x slower' },
+    smoothness: { rating: 'good', text: 'Smooth' },
+    limits: { rating: 'good', text: 'Within, jerk too' },
+    replan: KEEPS_GOING,
+    compute: { rating: 'good', text: 'Fast' },
   },
 ];

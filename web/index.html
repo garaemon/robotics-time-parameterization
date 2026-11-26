@@ -8,10 +8,55 @@
   <body>
     <header class="page-header">
       <h1>Robot time parameterization, side by side</h1>
-      <p>
-        Seven algorithms time the same figure-eight hand motion. Change the target while the robot
-        moves and watch which ones keep their velocity, which stop, and which overshoot.
+      <p class="lede">
+        A robot already knows <em>where</em> its hand should go: here, a figure eight. It still has
+        to decide <em>when</em> to be at each point. Time parameterization makes that decision. It
+        keeps the shape of the motion and only assigns times, so that every joint stays within its
+        speed limits. This page runs seven published algorithms on the same motion and shows how
+        differently they schedule it.
       </p>
+      <div class="intro-grid">
+        <section class="intro-card">
+          <h2>The words on this page</h2>
+          <dl class="glossary">
+            <dt>Path</dt>
+            <dd>The shape of the motion in joint space, with no times attached.</dd>
+            <dt>Waypoints</dt>
+            <dd>
+              Joint angles the motion passes through, found by inverse kinematics (white dots).
+            </dd>
+            <dt>Velocity, acceleration, jerk</dt>
+            <dd>
+              How fast a joint turns (rad/s), how fast that speed changes (rad/s²), and how fast the
+              acceleration changes (rad/s³). Large jerk shakes the robot and wears its gears.
+            </dd>
+            <dt>Limit</dt>
+            <dd>
+              The largest velocity, acceleration, or jerk a joint may use. Dashed lines in the
+              charts.
+            </dd>
+            <dt>Replan</dt>
+            <dd>Throw away the current plan and plan again from wherever the robot is now.</dd>
+          </dl>
+        </section>
+        <section class="intro-card">
+          <h2>Try this</h2>
+          <ol class="steps">
+            <li>
+              Watch the seven tiles below. Each robot follows the same figure eight with a different
+              algorithm.
+            </li>
+            <li>
+              Press <button id="try-moving" type="button">Replan while moving</button>. At 1.5 s the
+              target jumps, and every robot must replan in mid-motion.
+            </li>
+            <li>
+              Read the <a href="#comparison">comparison table</a>, then check its claims in the
+              summary bars: who finished first, who broke a limit, whose velocity jumped.
+            </li>
+          </ol>
+        </section>
+      </div>
     </header>
     <div class="layout">
       <aside class="panel">
@@ -23,11 +68,15 @@
         <fieldset>
           <legend>Scenario</legend>
           <label><input type="radio" name="scenario" value="rest" checked /> Start from rest</label>
-          <label><input type="radio" name="scenario" value="moving" /> Replan while moving</label>
+          <label
+            ><input id="scenario-moving" type="radio" name="scenario" value="moving" /> Replan while
+            moving</label
+          >
           <p class="hint" id="scenario-hint"></p>
         </fieldset>
         <fieldset>
           <legend>Figure-eight target</legend>
+          <p class="hint">Release a slider to replan with the new target.</p>
           <label class="slider"
             >Forward
             <input
@@ -92,16 +141,23 @@
               step="1"
               value="16" /><output></output
           ></label>
+          <p class="hint">
+            Waypoints: IK points around one loop. More points give a closer fit to the figure eight,
+            and more stops for the jerk-limited planner.
+          </p>
           <div class="buttons">
-            <button id="move-target" type="button">Move target now</button>
+            <button id="move-target" type="button">Random target</button>
             <button id="reset" type="button" class="secondary">Reset</button>
           </div>
-          <label><input id="auto-move" type="checkbox" /> Move the target every 2.5 s</label>
+          <label><input id="auto-move" type="checkbox" /> New random target every 2.5 s</label>
         </fieldset>
         <fieldset>
           <legend>View</legend>
-          <label><input type="radio" name="view" value="overlay" checked /> Overlay</label>
-          <label><input type="radio" name="view" value="tiles" /> Tiles</label>
+          <label
+            ><input type="radio" name="view" value="tiles" checked /> Tiles, one per
+            algorithm</label
+          >
+          <label><input type="radio" name="view" value="overlay" /> Overlay, all in one view</label>
           <label class="select"
             >Grid intervals
             <select id="interval-count">
@@ -110,6 +166,10 @@
               <option value="400">400</option>
             </select>
           </label>
+          <p class="hint">
+            The path-based methods check the limits at this many points along the path. More points
+            give a more accurate answer and take longer to compute.
+          </p>
         </fieldset>
       </aside>
       <main>
@@ -120,7 +180,15 @@
           </div>
           <div class="playback">
             <button id="play" type="button" aria-label="Pause">Pause</button>
-            <input id="time" type="range" min="0" max="10" step="0.01" value="0" />
+            <input
+              id="time"
+              type="range"
+              min="0"
+              max="10"
+              step="0.01"
+              value="0"
+              aria-label="Time"
+            />
             <span id="time-readout">0.00 s</span>
             <select id="speed" aria-label="Playback speed">
               <option value="0.25">0.25x</option>
@@ -129,32 +197,65 @@
               <option value="2">2x</option>
             </select>
           </div>
+          <ul class="scene-key">
+            <li><span class="key-dash"></span> Target figure eight</li>
+            <li><span class="key-dot"></span> IK waypoints the plan must pass</li>
+            <li><span class="key-line"></span> Hand path so far (faint: still to come)</li>
+            <li><span class="key-grey"></span> Previous target, after a replan</li>
+            <li>Drag to orbit, scroll to zoom.</li>
+          </ul>
         </section>
-        <section id="legend" class="legend" aria-label="Algorithms"></section>
+        <section id="legend" class="legend" aria-label="Algorithms shown"></section>
+        <section id="comparison" class="comparison">
+          <h2>How the seven algorithms compare</h2>
+          <p class="section-hint">
+            Ratings come from this demo; the summary bars further down show the numbers behind them.
+          </p>
+          <div class="table-scroll"><table id="comparison-table"></table></div>
+        </section>
         <section class="charts">
           <div class="charts-header">
-            <h2>Joint profiles</h2>
+            <h2>Joint profiles over time</h2>
             <label class="select"
               >Joint
               <select id="joint"></select
             ></label>
           </div>
+          <p class="section-hint">
+            One line per algorithm for the joint chosen on the right. Dashed horizontal lines are
+            the joint's limits; a dashed vertical line marks a replan. Hover a chart to read the
+            values at that time.
+          </p>
           <div class="chart-grid">
             <figure>
-              <figcaption>Velocity</figcaption>
+              <figcaption>
+                <strong>Velocity</strong>: should stay between the dashed limits. A sudden vertical
+                step is a velocity jump that no real motor can follow.
+              </figcaption>
               <div id="chart-velocity"></div>
             </figure>
             <figure>
-              <figcaption>Acceleration</figcaption>
+              <figcaption>
+                <strong>Acceleration</strong>: flat tops at the limit mean the algorithm pushes as
+                hard as allowed. Spikes past the dashed lines break the limit.
+              </figcaption>
               <div id="chart-acceleration"></div>
             </figure>
             <figure>
-              <figcaption>Jerk (finite difference, clipped at 3x the limit)</figcaption>
+              <figcaption>
+                <strong>Jerk</strong>: the change in acceleration per second. Only the jerk-limited
+                planner keeps it within the dashed lines; the others switch acceleration instantly,
+                which shows as spikes (cut off at 3x the limit).
+              </figcaption>
               <div id="chart-jerk"></div>
             </figure>
             <figure>
               <figcaption>
-                Phase plane of the latest plan (path-based methods; MVC dashed)
+                <strong>Phase plane</strong>: how fast each path-based plan moves along its path
+                (solid), against the fastest speed the limits allow at each point (dashed, the
+                maximum velocity curve or MVC). A solid line touching its dashed line is as fast as
+                possible there. Only TOPP-RA, Convex, NI, and TOTG plan along a path, so only they
+                appear.
               </figcaption>
               <canvas id="phase-plane"></canvas>
             </figure>
@@ -162,6 +263,10 @@
         </section>
         <section class="bars">
           <h2>Summary</h2>
+          <p class="section-hint">
+            Each panel says what a good value looks like. A dashed vertical line marks 1.00, the
+            limit itself.
+          </p>
           <div class="bar-grid">
             <div id="bar-finish"></div>
             <div id="bar-compute"></div>
@@ -172,8 +277,8 @@
           </div>
         </section>
         <section class="notes">
-          <h2>What to look for</h2>
-          <table id="notes"></table>
+          <h2>The algorithms in more detail</h2>
+          <div class="table-scroll"><table id="notes"></table></div>
         </section>
       </main>
     </div>
