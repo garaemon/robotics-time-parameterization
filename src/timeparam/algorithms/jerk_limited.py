@@ -1,0 +1,523 @@
+"""A self-contained jerk-limited planner in the spirit of Ruckig.
+
+`RuckigWaypoints` wraps the ruckig library, which has no TypeScript port.
+This module plans the same kind of motion with closed-form pieces only, so
+the web demo can run an identical copy in the browser:
+
+- One axis moves with piecewise constant jerk. A profile changes velocity to
+  a peak, cruises, and brakes to rest. The peak is the fastest one whose
+  distance fits, found by sampling and bisection.
+- Several axes moving from rest follow the straight line to the target, like
+  ruckig's phase synchronization.
+- Several axes moving from a moving state all take the slowest axis's time,
+  like ruckig's time synchronization.
+
+Each segment between waypoints ends at rest, as in `RuckigWaypoints`.
+
+Ruckig enumerates more profile shapes. From a moving state, the fastest
+profile can change velocity slower than possible to fit the distance, which
+this family cannot express, so the plan can take longer than ruckig's.
+"""
+
+import math
+import time
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from timeparam.problem import ParameterizationResult, Problem
+from timeparam.trajectory import TrajectorySamples
+
+# Peak speeds tried before bisection, as fractions of the velocity limit.
+# The tiny ones let a synchronized axis creep for as long as it must.
+SPEED_FRACTIONS = tuple(
+    [10.0**-exponent for exponent in range(9, 1, -1)]
+    + [index / 64 for index in range(1, 65)]
+)
+BISECTION_STEPS = 80
+# Relative slack on a negative cruise time caused by rounding.
+CRUISE_TOLERANCE = 1e-12
+# Each failed synchronization attempt lengthens the common duration this much.
+SYNCHRONIZATION_GROWTH = 1.01
+MAX_SYNCHRONIZATION_ATTEMPTS = 200
+
+
+@dataclass(frozen=True)
+class AxisLimits:
+    """Bounds on |velocity|, |acceleration|, and |jerk| of one axis."""
+
+    velocity: float
+    acceleration: float
+    jerk: float
+
+
+@dataclass(frozen=True)
+class AxisState:
+    """Position, velocity, and acceleration of one axis."""
+
+    position: float
+    velocity: float
+    acceleration: float
+
+
+@dataclass(frozen=True)
+class JerkPhase:
+    """A span of `duration` seconds with constant `jerk`."""
+
+    duration: float
+    jerk: float
+
+
+@dataclass(frozen=True)
+class Segment:
+    """Synchronized motion of every axis from `start_states`.
+
+    `phases[axis]` covers `duration` seconds for every axis.
+    """
+
+    start_states: tuple[AxisState, ...]
+    phases: tuple[tuple[JerkPhase, ...], ...]
+    duration: float
+
+
+def integrate_phase(state: AxisState, phase: JerkPhase) -> AxisState:
+    """Returns the state after one phase."""
+    elapsed = phase.duration
+    return AxisState(
+        position=state.position
+        + state.velocity * elapsed
+        + state.acceleration * elapsed**2 / 2
+        + phase.jerk * elapsed**3 / 6,
+        velocity=state.velocity
+        + state.acceleration * elapsed
+        + phase.jerk * elapsed**2 / 2,
+        acceleration=state.acceleration + phase.jerk * elapsed,
+    )
+
+
+def integrate_phases(state: AxisState, phases: list[JerkPhase]) -> AxisState:
+    """Returns the state after every phase in order."""
+    current = state
+    for phase in phases:
+        current = integrate_phase(current, phase)
+    return current
+
+
+def sum_durations(phases: list[JerkPhase]) -> float:
+    """Returns the total duration of the phases."""
+    return sum(phase.duration for phase in phases)
+
+
+def plan_velocity_change(
+    velocity: float, acceleration: float, target_velocity: float, limits: AxisLimits
+) -> list[JerkPhase]:
+    """Returns the fastest phases from (velocity, acceleration) to
+    (target_velocity, 0).
+
+    The acceleration ramps to a peak, may hold there, and ramps back to 0.
+    The peak is negative when the velocity must fall.
+    """
+    jerk = limits.jerk
+    start_acceleration = min(
+        max(acceleration, -limits.acceleration), limits.acceleration
+    )
+    settled_velocity = velocity + start_acceleration * abs(start_acceleration) / (
+        2 * jerk
+    )
+    if target_velocity == settled_velocity:
+        return drop_empty_phases(
+            [
+                JerkPhase(
+                    abs(start_acceleration) / jerk,
+                    -math.copysign(jerk, start_acceleration),
+                )
+            ]
+        )
+    direction = 1.0 if target_velocity > settled_velocity else -1.0
+    gain = direction * (target_velocity - velocity)
+    mirrored_acceleration = direction * start_acceleration
+    peak_squared = jerk * gain + mirrored_acceleration**2 / 2
+    if peak_squared <= limits.acceleration**2:
+        peak = math.sqrt(peak_squared)
+        hold = 0.0
+    else:
+        peak = limits.acceleration
+        hold = (gain - (2 * peak**2 - mirrored_acceleration**2) / (2 * jerk)) / peak
+    return drop_empty_phases(
+        [
+            JerkPhase((peak - mirrored_acceleration) / jerk, direction * jerk),
+            JerkPhase(hold, 0.0),
+            JerkPhase(peak / jerk, -direction * jerk),
+        ]
+    )
+
+
+def drop_empty_phases(phases: list[JerkPhase]) -> list[JerkPhase]:
+    """Returns the phases that last longer than zero."""
+    return [phase for phase in phases if phase.duration > 0.0]
+
+
+@dataclass(frozen=True)
+class CruisePlan:
+    """The pieces of a peak-cruise-brake profile for one peak velocity.
+
+    `remaining` is the distance left for the cruise. The cruise time is
+    remaining / peak_velocity, so the plan is valid when that is >= 0.
+    """
+
+    peak_velocity: float
+    reach: list[JerkPhase]
+    brake: list[JerkPhase]
+    remaining: float
+
+    @property
+    def cruise_time(self) -> float:
+        """Returns the time at the peak velocity, negative when invalid."""
+        return self.remaining / self.peak_velocity
+
+    @property
+    def valid(self) -> bool:
+        """Returns True when the cruise time is not negative."""
+        scale = CRUISE_TOLERANCE * (1.0 + abs(self.remaining))
+        return self.remaining * math.copysign(1.0, self.peak_velocity) >= -scale
+
+    @property
+    def duration(self) -> float:
+        """Returns the total time of the profile."""
+        return (
+            sum_durations(self.reach)
+            + max(self.cruise_time, 0.0)
+            + sum_durations(self.brake)
+        )
+
+    def to_phases(self) -> list[JerkPhase]:
+        """Returns the profile as one list of phases."""
+        cruise = JerkPhase(max(self.cruise_time, 0.0), 0.0)
+        return drop_empty_phases([*self.reach, cruise, *self.brake])
+
+
+def build_cruise_plan(
+    state: AxisState, target: float, peak_velocity: float, limits: AxisLimits
+) -> CruisePlan:
+    """Returns the profile that cruises at `peak_velocity` (nonzero)."""
+    reach = plan_velocity_change(
+        state.velocity, state.acceleration, peak_velocity, limits
+    )
+    reached = integrate_phases(state, reach)
+    brake = plan_velocity_change(peak_velocity, 0.0, 0.0, limits)
+    braked = integrate_phases(
+        AxisState(position=0.0, velocity=peak_velocity, acceleration=0.0), brake
+    )
+    return CruisePlan(
+        peak_velocity=peak_velocity,
+        reach=reach,
+        brake=brake,
+        remaining=target - reached.position - braked.position,
+    )
+
+
+def find_fastest_plan(
+    state: AxisState, target: float, limits: AxisLimits, direction: float
+) -> CruisePlan | None:
+    """Returns the valid plan with the fastest peak in one direction.
+
+    Returns None when no sampled peak in that direction is valid.
+    """
+    speeds = [fraction * limits.velocity for fraction in SPEED_FRACTIONS]
+    plans = [
+        build_cruise_plan(state, target, direction * speed, limits) for speed in speeds
+    ]
+    valid_indices = [index for index, plan in enumerate(plans) if plan.valid]
+    if not valid_indices:
+        return None
+    best = valid_indices[-1]
+    if best == len(speeds) - 1:
+        return plans[best]
+    low = speeds[best]
+    high = speeds[best + 1]
+    for _ in range(BISECTION_STEPS):
+        middle = 0.5 * (low + high)
+        if build_cruise_plan(state, target, direction * middle, limits).valid:
+            low = middle
+        else:
+            high = middle
+    return build_cruise_plan(state, target, direction * low, limits)
+
+
+def is_settled(state: AxisState, target: float) -> bool:
+    """Returns True when the axis already rests on the target."""
+    return (
+        state.position == target and state.velocity == 0.0 and state.acceleration == 0.0
+    )
+
+
+def plan_time_optimal(
+    state: AxisState, target: float, limits: AxisLimits
+) -> list[JerkPhase]:
+    """Returns the fastest phases from `state` to rest at `target`."""
+    if is_settled(state, target):
+        return []
+    plans = [
+        plan
+        for plan in (
+            find_fastest_plan(state, target, limits, 1.0),
+            find_fastest_plan(state, target, limits, -1.0),
+        )
+        if plan is not None
+    ]
+    if not plans:
+        raise ValueError("no jerk-limited profile reaches the target")
+    return min(plans, key=lambda plan: plan.duration).to_phases()
+
+
+def plan_with_duration(
+    state: AxisState, target: float, limits: AxisLimits, duration: float
+) -> list[JerkPhase] | None:
+    """Returns phases that reach rest at `target` in exactly `duration` s.
+
+    A slower peak lengthens the cruise, so bisection on the peak speed finds
+    the duration. Returns None when no sampled peak brackets it.
+    """
+    if is_settled(state, target):
+        return [JerkPhase(duration, 0.0)] if duration > 0.0 else []
+    for direction in (1.0, -1.0):
+        fastest = find_fastest_plan(state, target, limits, direction)
+        if fastest is None:
+            continue
+        top_speed = abs(fastest.peak_velocity)
+        speeds = [
+            fraction * limits.velocity
+            for fraction in SPEED_FRACTIONS
+            if fraction * limits.velocity < top_speed
+        ] + [top_speed]
+        plans = [
+            build_cruise_plan(state, target, direction * speed, limits)
+            for speed in speeds
+        ]
+        for index in range(len(speeds) - 1, 0, -1):
+            fast = plans[index]
+            slow = plans[index - 1]
+            if not (fast.valid and slow.valid):
+                continue
+            if fast.duration <= duration <= slow.duration:
+                return bisect_duration(
+                    state,
+                    target,
+                    limits,
+                    direction,
+                    speeds[index - 1],
+                    speeds[index],
+                    duration,
+                )
+    return None
+
+
+def bisect_duration(
+    state: AxisState,
+    target: float,
+    limits: AxisLimits,
+    direction: float,
+    slow_speed: float,
+    fast_speed: float,
+    duration: float,
+) -> list[JerkPhase]:
+    """Returns the plan between two peak speeds that lasts `duration`."""
+    for _ in range(BISECTION_STEPS):
+        middle = 0.5 * (slow_speed + fast_speed)
+        plan = build_cruise_plan(state, target, direction * middle, limits)
+        if plan.valid and plan.duration <= duration:
+            fast_speed = middle
+        else:
+            slow_speed = middle
+    plan = build_cruise_plan(state, target, direction * fast_speed, limits)
+    phases = plan.to_phases()
+    # The bisection leaves the duration short by up to its resolution, so a
+    # final hold at rest makes every axis end at the same instant.
+    padding = duration - sum_durations(phases)
+    return drop_empty_phases([*phases, JerkPhase(max(padding, 0.0), 0.0)])
+
+
+def plan_segment(
+    start_states: list[AxisState],
+    targets: NDArray[np.float64],
+    limits: list[AxisLimits],
+) -> Segment:
+    """Returns the synchronized motion of every axis to rest at `targets`."""
+    at_rest = all(
+        state.velocity == 0.0 and state.acceleration == 0.0 for state in start_states
+    )
+    if at_rest:
+        return plan_straight_segment(start_states, targets, limits)
+    return plan_timed_segment(start_states, targets, limits)
+
+
+def plan_straight_segment(
+    start_states: list[AxisState],
+    targets: NDArray[np.float64],
+    limits: list[AxisLimits],
+) -> Segment:
+    """Returns rest-to-rest motion along the straight line to `targets`.
+
+    The line is planned once as s from 0 to 1, with each limit divided by
+    the axis's distance. Every axis then scales the same jerk profile.
+    """
+    distances = [
+        float(target) - state.position
+        for state, target in zip(start_states, targets, strict=True)
+    ]
+    moving = [index for index, distance in enumerate(distances) if distance != 0.0]
+    if not moving:
+        return Segment(tuple(start_states), tuple(() for _ in start_states), 0.0)
+    line_limits = AxisLimits(
+        velocity=min(limits[i].velocity / abs(distances[i]) for i in moving),
+        acceleration=min(limits[i].acceleration / abs(distances[i]) for i in moving),
+        jerk=min(limits[i].jerk / abs(distances[i]) for i in moving),
+    )
+    line_phases = plan_time_optimal(
+        AxisState(position=0.0, velocity=0.0, acceleration=0.0), 1.0, line_limits
+    )
+    return Segment(
+        start_states=tuple(start_states),
+        phases=tuple(
+            tuple(
+                JerkPhase(phase.duration, phase.jerk * distance)
+                for phase in line_phases
+            )
+            for distance in distances
+        ),
+        duration=sum_durations(line_phases),
+    )
+
+
+def plan_timed_segment(
+    start_states: list[AxisState],
+    targets: NDArray[np.float64],
+    limits: list[AxisLimits],
+) -> Segment:
+    """Returns motion in which every axis takes the slowest axis's time."""
+    duration = max(
+        sum_durations(plan_time_optimal(state, float(target), axis_limits))
+        for state, target, axis_limits in zip(
+            start_states, targets, limits, strict=True
+        )
+    )
+    for _ in range(MAX_SYNCHRONIZATION_ATTEMPTS):
+        phases = [
+            plan_with_duration(state, float(target), axis_limits, duration)
+            for state, target, axis_limits in zip(
+                start_states, targets, limits, strict=True
+            )
+        ]
+        if all(axis_phases is not None for axis_phases in phases):
+            return Segment(
+                start_states=tuple(start_states),
+                phases=tuple(tuple(axis_phases or []) for axis_phases in phases),
+                duration=duration,
+            )
+        duration *= SYNCHRONIZATION_GROWTH
+    raise ValueError("the axes could not be synchronized")
+
+
+def sample_segment(segment: Segment, elapsed: float) -> list[AxisState]:
+    """Returns the state of every axis `elapsed` seconds into the segment."""
+    states = []
+    for start, phases in zip(segment.start_states, segment.phases, strict=True):
+        current = start
+        remaining = elapsed
+        for phase in phases:
+            if remaining <= phase.duration:
+                current = integrate_phase(current, JerkPhase(remaining, phase.jerk))
+                remaining = 0.0
+                break
+            current = integrate_phase(current, phase)
+            remaining -= phase.duration
+        if remaining > 0.0:
+            current = integrate_phase(current, JerkPhase(remaining, 0.0))
+        states.append(current)
+    return states
+
+
+class JerkLimitedTrajectory:
+    """Segments played back to back."""
+
+    def __init__(self, segments: list[Segment]) -> None:
+        self._segments = segments
+        durations = [segment.duration for segment in segments]
+        self._segment_starts = np.concatenate([[0.0], np.cumsum(durations)])
+
+    @property
+    def duration(self) -> float:
+        return float(self._segment_starts[-1])
+
+    def sample(self, times: ArrayLike) -> TrajectorySamples:
+        clipped_times = np.clip(np.atleast_1d(np.asarray(times, float)), 0, None)
+        clipped_times = np.minimum(clipped_times, self.duration)
+        indices = np.clip(
+            np.searchsorted(self._segment_starts, clipped_times, side="right") - 1,
+            0,
+            len(self._segments) - 1,
+        )
+        states = [
+            sample_segment(
+                self._segments[index], float(moment - self._segment_starts[index])
+            )
+            for index, moment in zip(indices, clipped_times, strict=True)
+        ]
+        return TrajectorySamples(
+            times=clipped_times,
+            positions=np.array([[axis.position for axis in row] for row in states]),
+            velocities=np.array([[axis.velocity for axis in row] for row in states]),
+            accelerations=np.array(
+                [[axis.acceleration for axis in row] for row in states]
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class JerkLimitedWaypoints:
+    """Stop-and-go jerk-limited motion through the raw problem waypoints.
+
+    Plans the same motion as `RuckigWaypoints` without the ruckig library.
+    When the limits have no jerk bound, the jerk limit defaults to
+    `default_jerk_ratio` times the acceleration limit (1/s).
+    """
+
+    default_jerk_ratio: float = 10.0
+
+    @property
+    def name(self) -> str:
+        return "Jerk-limited (Ruckig-style)"
+
+    def parameterize(self, problem: Problem) -> ParameterizationResult:
+        start_time = time.perf_counter()
+        limits = problem.limits
+        jerk = (
+            limits.jerk
+            if limits.jerk is not None
+            else self.default_jerk_ratio * limits.acceleration
+        )
+        axis_limits = [
+            AxisLimits(float(velocity), float(acceleration), float(axis_jerk))
+            for velocity, acceleration, axis_jerk in zip(
+                limits.velocity, limits.acceleration, jerk, strict=True
+            )
+        ]
+        segments = []
+        states = [
+            AxisState(float(position), float(velocity), float(acceleration))
+            for position, velocity, acceleration in zip(
+                problem.waypoints[0],
+                problem.start_velocity,
+                problem.start_acceleration,
+                strict=True,
+            )
+        ]
+        for target in problem.waypoints[1:]:
+            segments.append(plan_segment(states, target, axis_limits))
+            states = [AxisState(float(position), 0.0, 0.0) for position in target]
+        return ParameterizationResult(
+            algorithm=self.name,
+            trajectory=JerkLimitedTrajectory(segments),
+            computation_time=time.perf_counter() - start_time,
+        )
