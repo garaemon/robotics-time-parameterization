@@ -16,3 +16,4 @@ public import TimeParam.Synchronization
 public import TimeParam.SplineSystem
 public import TimeParam.IspTermination
 public import TimeParam.GreedyStability
+public import TimeParam.RuckigOptimality

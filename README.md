@@ -124,13 +124,13 @@ proof to the Python code.
 | Ruckig | Moving `D` from rest to rest with zero end accelerations and `\|x⃛\| ≤ J` takes at least `(32 D / J)^{1/3}`. | `BangBang.lean` | `tests/test_bang_bang.py` |
 | | With active limits, no motion beats the seven-phase profile: `D ≤ A T²/4 - A² T/(2J)` with `A` saturated, `D ≤ V (T - 2 √(V/J))` with `V` saturated, and `D ≤ V (T - V/A - A/J)` with both. Ruckig attains every bound. | `RestToRest.lean` | `tests/test_bang_bang.py` |
 | | Synchronized joints take the longest of the shortest single-joint durations, because a slower motion stays within the limits. | `Synchronization.lean` | `tests/test_bang_bang.py` |
+| | The seven-phase profile is a motion within the limits that covers `J τ (τ + τₐ)(2τ + τₐ + τᵥ)` in `4τ + 2τₐ + τᵥ`, so it attains the bounds above and is time-optimal. | `RuckigOptimality.lean` | |
 
 The proofs have limits worth knowing:
 
-- Ruckig is proved optimal for rest-to-rest motion. Motions that start or end
-  with nonzero velocity or acceleration are not covered. The bounds show that
-  no motion is faster; the tests, not Lean, show that Ruckig's profile
-  attains them.
+- Ruckig is proved optimal for rest-to-rest motion, including the
+  construction of its profile. Motions that start or end with nonzero
+  velocity or acceleration are not covered.
 - ISP's termination assumes that the waypoints stay within a bounded
   distance. ISP's default `add_points` option moves two waypoints in every
   iteration, and for some segment durations the moved points land far
