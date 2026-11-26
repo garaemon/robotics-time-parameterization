@@ -10,6 +10,8 @@ export interface TimelineMetrics {
   readonly finishTime: number;
   /** Sum over every plan of the algorithm (ms). */
   readonly computationTime: number;
+  /** Mean over the plans in the window (ms). */
+  readonly meanComputationTime: number;
   /** Peak |value| / limit over joints and samples; above 1 violates the limit. */
   readonly velocityUsage: number;
   readonly accelerationUsage: number;
@@ -20,14 +22,17 @@ export interface TimelineMetrics {
   readonly errors: string[];
 }
 
-/** Returns the stitched states at SAMPLE_RATE from 0 to the finish time. */
+/** Returns the stitched states at `rate` from `startTime` to `endTime`. */
 export function sampleUniformly(
   timeline: Timeline,
   endTime: number,
   rate = SAMPLE_RATE,
+  startTime = 0,
 ): JointState[] {
-  const count = Math.max(1, Math.ceil(endTime * rate));
-  return Array.from({ length: count + 1 }, (_, index) => sampleTimeline(timeline, index / rate));
+  const count = Math.max(1, Math.ceil((endTime - startTime) * rate));
+  return Array.from({ length: count + 1 }, (_, index) =>
+    sampleTimeline(timeline, startTime + index / rate),
+  );
 }
 
 function computePeakRatio(rows: number[][], limits: readonly number[]): number {
@@ -43,9 +48,10 @@ function computePeakRatio(rows: number[][], limits: readonly number[]): number {
 export function computeTimelineMetrics(
   timeline: Timeline,
   limits: KinematicLimits,
+  startTime = 0,
 ): TimelineMetrics {
   const finishTime = computeFinishTime(timeline);
-  const states = sampleUniformly(timeline, finishTime);
+  const states = sampleUniformly(timeline, finishTime, SAMPLE_RATE, startTime);
   const jerks = states
     .slice(1)
     .map((state, index) =>
@@ -57,6 +63,9 @@ export function computeTimelineMetrics(
   return {
     finishTime,
     computationTime: timeline.reduce((sum, segment) => sum + segment.plan.computationTime, 0),
+    meanComputationTime:
+      timeline.reduce((sum, segment) => sum + segment.plan.computationTime, 0) /
+      Math.max(1, timeline.filter((segment) => segment.plan.duration > 0).length),
     velocityUsage: computePeakRatio(
       states.map((state) => state.velocity),
       limits.velocity,
