@@ -1,6 +1,7 @@
 /** The TypeScript port of the timeparam library. */
 
 import { ConvexOptimization } from './algorithms/convex';
+import { QuinticTimeScaling, TrapezoidalTimeScaling } from './algorithms/fixedTimeScaling';
 import { IterativeParabolicTimeParameterization } from './algorithms/iptp';
 import { IterativeSplineParameterization } from './algorithms/isp';
 import { JerkLimitedWaypoints } from './algorithms/jerkLimited';
@@ -26,5 +27,7 @@ export function buildAlgorithms(settings: AlgorithmSettings): TimeParameterizer[
     new IterativeParabolicTimeParameterization(settings.waypointSampleCount),
     new IterativeSplineParameterization(settings.waypointSampleCount),
     new JerkLimitedWaypoints(),
+    new QuinticTimeScaling(settings.intervalCount),
+    new TrapezoidalTimeScaling(settings.intervalCount),
   ];
 }

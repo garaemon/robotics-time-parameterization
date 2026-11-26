@@ -18,8 +18,10 @@ from timeparam.algorithms import (
     IterativeSplineParameterization,
     JerkLimitedWaypoints,
     NumericalIntegration,
+    QuinticTimeScaling,
     ReachabilityAnalysis,
     TimeOptimalTrajectoryGeneration,
+    TrapezoidalTimeScaling,
 )
 from timeparam.limits import KinematicLimits
 from timeparam.problem import Problem, TimeParameterizer
@@ -49,6 +51,8 @@ def build_algorithms() -> list[TimeParameterizer]:
         IterativeParabolicTimeParameterization(sample_count=WAYPOINT_SAMPLE_COUNT),
         IterativeSplineParameterization(sample_count=WAYPOINT_SAMPLE_COUNT),
         JerkLimitedWaypoints(),
+        QuinticTimeScaling(INTERVAL_COUNT),
+        TrapezoidalTimeScaling(interval_count=INTERVAL_COUNT),
     ]
 
 
