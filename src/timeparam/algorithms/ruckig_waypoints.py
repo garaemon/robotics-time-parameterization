@@ -2,9 +2,10 @@
 
 Ruckig (Berscheid and Kroger, RSS 2021) plans time-optimal jerk-limited
 motion between two states. The free Community Version handles intermediate
-waypoints only through a cloud API, so this wrapper plans one rest-to-rest
-motion per segment. Phase synchronization keeps each segment on the straight
-line between its waypoints. Requires the `external` extra.
+waypoints only through a cloud API, so this wrapper plans one motion per
+segment, ending at rest. Phase synchronization keeps each segment from rest
+on the straight line between its waypoints. The first segment starts from the
+problem's initial velocity and acceleration. Requires the `external` extra.
 """
 
 import time
@@ -34,15 +35,26 @@ class RuckigWaypoints:
     def parameterize(self, problem: Problem) -> ParameterizationResult:
         start_time = time.perf_counter()
         limits = problem.limits
+        zeros = np.zeros(problem.dof)
         jerk = (
             limits.jerk
             if limits.jerk is not None
             else self.default_jerk_ratio * limits.acceleration
         )
         segments = [
-            plan_rest_to_rest(start, end, limits.velocity, limits.acceleration, jerk)
-            for start, end in zip(
-                problem.waypoints[:-1], problem.waypoints[1:], strict=True
+            plan_segment(
+                SegmentStart(
+                    position=start,
+                    velocity=problem.start_velocity if index == 0 else zeros,
+                    acceleration=problem.start_acceleration if index == 0 else zeros,
+                ),
+                end,
+                limits.velocity,
+                limits.acceleration,
+                jerk,
+            )
+            for index, (start, end) in enumerate(
+                zip(problem.waypoints[:-1], problem.waypoints[1:], strict=True)
             )
         ]
         return ParameterizationResult(
@@ -52,20 +64,31 @@ class RuckigWaypoints:
         )
 
 
-def plan_rest_to_rest(
-    start: NDArray[np.float64],
+@dataclass(frozen=True)
+class SegmentStart:
+    """The joint state at the start of one segment."""
+
+    position: NDArray[np.float64]
+    velocity: NDArray[np.float64]
+    acceleration: NDArray[np.float64]
+
+
+def plan_segment(
+    start: SegmentStart,
     end: NDArray[np.float64],
     velocity: NDArray[np.float64],
     acceleration: NDArray[np.float64],
     jerk: NDArray[np.float64],
 ):
-    """Returns the Ruckig trajectory from `start` to `end`, at rest at both."""
+    """Returns the Ruckig trajectory from `start` to rest at `end`."""
     from ruckig import InputParameter, Result, Ruckig, Synchronization
     from ruckig import Trajectory as RuckigTrajectory
 
-    dof = start.shape[0]
+    dof = start.position.shape[0]
     parameters = InputParameter(dof)
-    parameters.current_position = start.tolist()
+    parameters.current_position = start.position.tolist()
+    parameters.current_velocity = start.velocity.tolist()
+    parameters.current_acceleration = start.acceleration.tolist()
     parameters.target_position = end.tolist()
     parameters.max_velocity = velocity.tolist()
     parameters.max_acceleration = acceleration.tolist()
