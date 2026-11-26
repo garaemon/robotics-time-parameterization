@@ -129,17 +129,15 @@ function solveTimeOptimalProgram(discretized: DiscretizedProblem, feasible: Vect
     // A start clipped to the edge of the controllable set leaves no strict interior.
     return feasible;
   }
-  const program: BarrierProgram = {
-    steps: discretized.steps,
-    pairs: pairs.filter((pair) => isActive(pair, size)),
-    fixedStart: at(feasible, 0),
-    fixedEnd: at(feasible, size - 1),
-  };
-  let x = interior;
-  for (let weight = 1; program.pairs.length / weight > DUALITY_GAP; weight *= BARRIER_GROWTH) {
+  const program = packProgram(
+    discretized.steps,
+    pairs.filter((pair) => isActive(pair, size)),
+  );
+  let x: Float64Array = Float64Array.from(interior);
+  for (let weight = 1; program.indices.length / weight > DUALITY_GAP; weight *= BARRIER_GROWTH) {
     x = minimizeBarrier(program, x, weight);
   }
-  return x;
+  return Array.from(x);
 }
 
 /** Returns false for a pair that only involves the fixed end values. */
@@ -172,61 +170,80 @@ function evaluateSlack(pair: PairConstraint, x: Vector): number {
   return pair.bound - pair.alpha * at(x, pair.index) - pair.beta * at(x, pair.index + 1);
 }
 
+/**
+ * The active inequalities in flat typed arrays: the hot loops below run once per
+ * Newton step and per line-search trial, so they avoid objects and bounds checks.
+ */
 interface BarrierProgram {
-  readonly steps: Vector;
-  readonly pairs: PairConstraint[];
-  readonly fixedStart: number;
-  readonly fixedEnd: number;
+  readonly steps: Float64Array;
+  readonly indices: Int32Array;
+  readonly alphas: Float64Array;
+  readonly betas: Float64Array;
+  readonly bounds: Float64Array;
+}
+
+function packProgram(steps: Vector, pairs: PairConstraint[]): BarrierProgram {
+  return {
+    steps: Float64Array.from(steps),
+    indices: Int32Array.from(pairs.map((pair) => pair.index)),
+    alphas: Float64Array.from(pairs.map((pair) => pair.alpha)),
+    betas: Float64Array.from(pairs.map((pair) => pair.beta)),
+    bounds: Float64Array.from(pairs.map((pair) => pair.bound)),
+  };
 }
 
 /** Returns weight * time(x) - sum log(slack), or Infinity outside the domain. */
-function evaluateBarrier(program: BarrierProgram, x: Vector, weight: number): number {
+function evaluateBarrier(program: BarrierProgram, x: Float64Array, weight: number): number {
+  const { indices, alphas, betas, bounds, steps } = program;
   let value = 0;
-  for (const pair of program.pairs) {
-    const slack = evaluateSlack(pair, x);
+  for (let k = 0; k < indices.length; k++) {
+    const i = indices[k]!;
+    const slack = bounds[k]! - alphas[k]! * x[i]! - betas[k]! * x[i + 1]!;
     if (!(slack > 0)) {
       return Infinity;
     }
     value -= Math.log(slack);
   }
-  program.steps.forEach((step, index) => {
-    value += (weight * 2 * step) / (Math.sqrt(at(x, index)) + Math.sqrt(at(x, index + 1)));
-  });
+  for (let i = 0; i < steps.length; i++) {
+    value += (weight * 2 * steps[i]!) / (Math.sqrt(x[i]!) + Math.sqrt(x[i + 1]!));
+  }
   return value;
 }
 
 /** Runs damped Newton steps on the barrier function for one weight. */
-function minimizeBarrier(program: BarrierProgram, start: Vector, weight: number): Vector {
+function minimizeBarrier(
+  program: BarrierProgram,
+  start: Float64Array,
+  weight: number,
+): Float64Array {
   const size = start.length;
   let x = start;
+  const candidate = new Float64Array(size);
   for (let iteration = 0; iteration < MAX_NEWTON_STEPS; iteration++) {
     const system = buildNewtonSystem(program, x, weight);
-    // Only the inner values are free; rows 0 and N are pinned by identity rows.
+    // Rows 0 and N are identity rows, so the direction leaves the fixed ends alone.
     const direction = solveTridiagonal(system.lower, system.diagonal, system.upper, system.rhs);
-    const decrement = -direction.reduce(
-      (sum, value, index) => sum + value * at(system.gradient, index),
-      0,
-    );
+    let decrement = 0;
+    for (let i = 0; i < size; i++) {
+      decrement -= direction[i]! * system.gradient[i]!;
+    }
     if (decrement / 2 < NEWTON_TOLERANCE) {
       break;
     }
     const current = evaluateBarrier(program, x, weight);
     let stepLength = 1;
-    let candidate = x;
-    while (stepLength > 1e-12) {
-      const length = stepLength;
-      candidate = x.map((value, index) =>
-        index === 0 || index === size - 1 ? value : value + length * at(direction, index),
-      );
-      if (evaluateBarrier(program, candidate, weight) <= current - 0.25 * length * decrement) {
+    for (; stepLength > 1e-12; stepLength *= 0.5) {
+      for (let i = 0; i < size; i++) {
+        candidate[i] = x[i]! + stepLength * direction[i]!;
+      }
+      if (evaluateBarrier(program, candidate, weight) <= current - 0.25 * stepLength * decrement) {
         break;
       }
-      stepLength *= 0.5;
     }
     if (stepLength <= 1e-12) {
       break;
     }
-    x = candidate;
+    x = Float64Array.from(candidate);
   }
   return x;
 }
@@ -239,26 +256,29 @@ interface NewtonSystem {
   readonly gradient: Vector;
 }
 
-/** Returns the tridiagonal Hessian and the negative gradient of the barrier function. */
-function buildNewtonSystem(program: BarrierProgram, x: Vector, weight: number): NewtonSystem {
+/** Returns the tridiagonal Hessian and the gradient of the barrier function. */
+function buildNewtonSystem(program: BarrierProgram, x: Float64Array, weight: number): NewtonSystem {
   const size = x.length;
   const lower = createFilled(size, 0);
   const diagonal = createFilled(size, 0);
   const upper = createFilled(size, 0);
   const gradient = createFilled(size, 0);
-  program.steps.forEach((step, index) => {
-    addTravelTimeTerm(index, step * weight, x, { lower, diagonal, upper, gradient });
-  });
-  for (const pair of program.pairs) {
-    const inverseSlack = 1 / evaluateSlack(pair, x);
-    const first = pair.index;
-    gradient[first] = at(gradient, first) + pair.alpha * inverseSlack;
-    gradient[first + 1] = at(gradient, first + 1) + pair.beta * inverseSlack;
-    const squared = inverseSlack ** 2;
-    diagonal[first] = at(diagonal, first) + pair.alpha ** 2 * squared;
-    diagonal[first + 1] = at(diagonal, first + 1) + pair.beta ** 2 * squared;
-    upper[first] = at(upper, first) + pair.alpha * pair.beta * squared;
-    lower[first + 1] = at(lower, first + 1) + pair.alpha * pair.beta * squared;
+  const { indices, alphas, betas, bounds, steps } = program;
+  for (let i = 0; i < steps.length; i++) {
+    addTravelTimeTerm(i, steps[i]! * weight, x, { lower, diagonal, upper, gradient });
+  }
+  for (let k = 0; k < indices.length; k++) {
+    const i = indices[k]!;
+    const alpha = alphas[k]!;
+    const beta = betas[k]!;
+    const inverseSlack = 1 / (bounds[k]! - alpha * x[i]! - beta * x[i + 1]!);
+    const squared = inverseSlack * inverseSlack;
+    gradient[i]! += alpha * inverseSlack;
+    gradient[i + 1]! += beta * inverseSlack;
+    diagonal[i]! += alpha * alpha * squared;
+    diagonal[i + 1]! += beta * beta * squared;
+    upper[i]! += alpha * beta * squared;
+    lower[i + 1]! += alpha * beta * squared;
   }
   // Pin x_0 and x_N: identity rows with zero right-hand side and no coupling.
   for (const pinned of [0, size - 1]) {
@@ -285,27 +305,29 @@ interface MutableSystem {
  * A fixed value at 0 has an infinite slope, so its derivatives are skipped; the
  * pinned rows discard them anyway.
  */
-function addTravelTimeTerm(index: number, scale: number, x: Vector, system: MutableSystem): void {
-  const left = at(x, index);
-  const right = at(x, index + 1);
+function addTravelTimeTerm(
+  index: number,
+  scale: number,
+  x: Float64Array,
+  system: MutableSystem,
+): void {
+  const left = x[index]!;
+  const right = x[index + 1]!;
   const rootLeft = Math.sqrt(left);
   const rootRight = Math.sqrt(right);
   const sum = rootLeft + rootRight;
   if (left > 0) {
-    system.gradient[index] = at(system.gradient, index) - scale / (sum ** 2 * rootLeft);
-    system.diagonal[index] =
-      at(system.diagonal, index) +
-      scale * (1 / (sum ** 3 * left) + 0.5 / (sum ** 2 * left * rootLeft));
+    system.gradient[index]! -= scale / (sum ** 2 * rootLeft);
+    system.diagonal[index]! += scale * (1 / (sum ** 3 * left) + 0.5 / (sum ** 2 * left * rootLeft));
   }
   if (right > 0) {
-    system.gradient[index + 1] = at(system.gradient, index + 1) - scale / (sum ** 2 * rootRight);
-    system.diagonal[index + 1] =
-      at(system.diagonal, index + 1) +
+    system.gradient[index + 1]! -= scale / (sum ** 2 * rootRight);
+    system.diagonal[index + 1]! +=
       scale * (1 / (sum ** 3 * right) + 0.5 / (sum ** 2 * right * rootRight));
   }
   if (left > 0 && right > 0) {
     const coupling = scale / (sum ** 3 * rootLeft * rootRight);
-    system.upper[index] = at(system.upper, index) + coupling;
-    system.lower[index + 1] = at(system.lower, index + 1) + coupling;
+    system.upper[index]! += coupling;
+    system.lower[index + 1]! += coupling;
   }
 }
