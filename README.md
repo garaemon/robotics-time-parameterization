@@ -28,6 +28,12 @@ Every algorithm takes a `Problem` and returns a `ParameterizationResult`:
 | `IterativeSplineParameterization` | ISP from MoveIt | Waypoints, heuristic | Port of the MoveIt 2 Humble C++ code |
 | `RuckigWaypoints` | Jerk-limited, stop at each waypoint | Waypoints, jerk-limited | Wraps [`ruckig`](https://github.com/pantor/ruckig) |
 | `JerkLimitedWaypoints` | Ruckig-style S-curves, stop at each waypoint | Waypoints, jerk-limited | Self-contained, no external library |
+| `QuinticTimeScaling` | Minimum-jerk quintic time scaling (Flash and Hogan, 1985) | Path, fixed shape | Textbook baseline, bounds jerk too |
+| `TrapezoidalTimeScaling` | Trapezoidal velocity time scaling (LSPB) | Path, fixed shape | Textbook baseline |
+
+The two fixed-shape baselines follow the same spline as TOPP-RA with
+`s(t) = L sigma(t / T)` for a fixed `sigma`, and choose only `T`. They show
+how much time TOPP gains by shaping `s(t)` instead of stretching one shape.
 
 ### Starting from a moving state
 
@@ -39,7 +45,8 @@ The algorithms treat them as follows:
   the controllable set.
 - ISP clamps its spline to the initial velocity, as MoveIt does.
 - `RuckigWaypoints` and `JerkLimitedWaypoints` start from the full state.
-- TOTG and IPTP assume a rest start, as in MoveIt, and ignore both.
+- TOTG, IPTP, and the fixed-shape baselines assume a rest start and
+  ignore both.
 
 `JerkLimitedWaypoints` exists so that the web demo can run a jerk-limited
 planner in the browser. From rest, it matches ruckig's duration. From a
@@ -126,8 +133,8 @@ state, and the page shows how each one responds.
 The page offers the following:
 
 - **Scenarios:** start from rest, or replan while moving. In the moving
-  scenario, TOTG and IPTP restart from rest, so their velocity jumps. The
-  other algorithms keep the velocity they had.
+  scenario, TOTG, IPTP, and the fixed-shape baselines restart from rest, so
+  their velocity jumps. The other algorithms keep the velocity they had.
 - **Views:** all robots overlaid in one viewer, or one tile per algorithm.
 - **Charts:** velocity, acceleration, and jerk of one joint against its
   limits, the phase plane, and summary bars.

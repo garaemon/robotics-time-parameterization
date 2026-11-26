@@ -12,8 +12,8 @@
         A robot already knows <em>where</em> its hand should go: here, a figure eight. It still has
         to decide <em>when</em> to be at each point. Time parameterization makes that decision. It
         keeps the shape of the motion and only assigns times, so that every joint stays within its
-        speed limits. This page runs seven published algorithms on the same motion and shows how
-        differently they schedule it.
+        speed limits. This page runs seven published algorithms and two textbook baselines on the
+        same motion and shows how differently they schedule it.
       </p>
       <div class="intro-grid">
         <section class="intro-card">
@@ -223,7 +223,7 @@
           <div id="legend" class="legend" aria-label="Algorithms shown"></div>
         </section>
         <section id="comparison" class="comparison">
-          <h2>How the seven algorithms compare</h2>
+          <h2>How the algorithms compare</h2>
           <p class="section-hint">
             Ratings come from this demo; the summary bars further down show the numbers behind them.
           </p>
@@ -264,8 +264,8 @@
             <figure>
               <figcaption>
                 <strong>Jerk</strong>: the change in acceleration per second. Only the jerk-limited
-                planner keeps it within the dashed lines; the others switch acceleration instantly,
-                which shows as spikes (cut off at 3x the limit).
+                planner and the min-jerk baseline keep it within the dashed lines; the others switch
+                acceleration instantly, which shows as spikes (cut off at 3x the limit).
               </figcaption>
               <div id="chart-jerk"></div>
             </figure>

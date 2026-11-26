@@ -450,7 +450,7 @@ export class App {
         'bar-jerk',
         {
           title: 'Peak jerk / limit, log scale',
-          hint: 'Only the jerk-limited planner enforces this limit. Large values mean shaking.',
+          hint: 'Only the jerk-limited planner and min-jerk enforce this limit. Large values mean shaking.',
           unit: '',
           reference: 1,
           logarithmic: true,

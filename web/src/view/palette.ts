@@ -144,4 +144,37 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     compute: { rating: 'good', text: 'Fast' },
     teleoperation: { rating: 'good', text: 'Follows nearly as closely, with no shaking' },
   },
+  {
+    shortName: 'Min-jerk',
+    fullName: 'Quintic (minimum-jerk) time scaling, the textbook baseline',
+    plain:
+      'Moves along the same smooth path as TOPP-RA with one fixed, gentle speed curve, stretched until every limit holds.',
+    detail:
+      'Uses s(t) = L sigma(t/T) with sigma = 10t^3 - 15t^4 + 6t^5 (Flash and Hogan). Only the duration T is chosen, so the hardest point of the path sets the pace everywhere. Starts and ends with zero velocity and acceleration.',
+    restOnly: true,
+    speed: { rating: 'poor', text: 'Slowest, about 3x' },
+    smoothness: { rating: 'good', text: 'Smoothest' },
+    limits: { rating: 'good', text: 'Within, jerk too' },
+    replan: STOPS,
+    compute: { rating: 'good', text: 'Fast' },
+    teleoperation: { rating: 'poor', text: 'Restarts from rest on every command, lags 3x behind' },
+  },
+  {
+    shortName: 'Trapezoid',
+    fullName: 'Trapezoidal velocity time scaling (LSPB), the industrial baseline',
+    plain:
+      'Speeds up at a constant rate, cruises, then brakes, along the same path; the profile most robot controllers use.',
+    detail:
+      'Uses a trapezoidal path speed: constant acceleration, cruise, constant deceleration. The blend length is picked for the shortest time. The acceleration steps at the corners of the trapezoid, so jerk is unbounded there.',
+    restOnly: true,
+    speed: { rating: 'poor', text: 'About 1.8x slower' },
+    smoothness: JERKY,
+    limits: WITHIN,
+    replan: STOPS,
+    compute: { rating: 'good', text: 'Fast' },
+    teleoperation: {
+      rating: 'poor',
+      text: 'Restarts from rest on every command, lags 3x behind, and shakes',
+    },
+  },
 ];

@@ -18,6 +18,9 @@
   --series-5: #e87ba4;
   --series-6: #008300;
   --series-7: #6250d6;
+  --series-8: #e34948;
+  /* The ninth series is a neutral baseline, past the eight categorical hues. */
+  --series-9: #55554f;
   --scene-background: #e9ebee;
   --scene-grid-major: #b4b8bf;
   --scene-grid-minor: #d3d6db;
@@ -61,6 +64,8 @@
     --series-5: #d55181;
     --series-6: #0ca30c;
     --series-7: #9085e9;
+    --series-8: #e66767;
+    --series-9: #5f5f59;
     --scene-background: #121315;
     --scene-grid-major: #3a3c40;
     --scene-grid-minor: #26282b;
@@ -95,6 +100,8 @@
   --series-5: #d55181;
   --series-6: #0ca30c;
   --series-7: #9085e9;
+  --series-8: #e66767;
+  --series-9: #5f5f59;
   --scene-background: #121315;
   --scene-grid-major: #3a3c40;
   --scene-grid-minor: #26282b;

@@ -21,7 +21,7 @@ export interface Theme {
   readonly axis: string;
 }
 
-export const SERIES_COUNT = 7;
+export const SERIES_COUNT = 9;
 
 /** Returns a CSS color that follows the theme, for HTML swatches and bars. */
 export function getSeriesVariable(index: number): string {
