@@ -47,7 +47,7 @@
             <li>
               Watch the tiles below. Each robot follows the same figure eight with a different
               algorithm. Tick or untick an algorithm next to Show, under the playback bar, to show
-              or hide it. Hiding the slow jerk-limited planner shortens the shared time axis.
+              or hide it. Hiding the slow min-jerk baseline shortens the shared time axis.
             </li>
             <li>
               Press <button id="try-moving" type="button">Replan while moving</button>. At 1.5 s the
@@ -156,7 +156,7 @@
           ></label>
           <p class="hint">
             Waypoints: IK points around one loop. More points give a closer fit to the figure eight,
-            and more stops for the jerk-limited planner.
+            and more points the jerk-limited planner must pass through.
           </p>
           <div class="buttons">
             <button id="move-target" type="button">Random target</button>
