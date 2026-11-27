@@ -21,6 +21,7 @@ this family cannot express, so the plan can take longer than ruckig's.
 
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,7 +36,8 @@ SPEED_FRACTIONS = tuple(
     [10.0**-exponent for exponent in range(9, 1, -1)]
     + [index / 64 for index in range(1, 65)]
 )
-BISECTION_STEPS = 80
+# 60 halvings resolve a peak speed to below double precision.
+BISECTION_STEPS = 60
 # Relative slack on a negative cruise time caused by rounding.
 CRUISE_TOLERANCE = 1e-12
 # Each failed synchronization attempt lengthens the common duration this much.
@@ -198,14 +200,19 @@ class CruisePlan:
 
 
 def build_cruise_plan(
-    state: AxisState, target: float, peak_velocity: float, limits: AxisLimits
+    state: AxisState,
+    target: float,
+    peak_velocity: float,
+    limits: AxisLimits,
+    target_velocity: float = 0.0,
 ) -> CruisePlan:
-    """Returns the profile that cruises at `peak_velocity` (nonzero)."""
+    """Returns the profile that cruises at `peak_velocity` (nonzero) and
+    ends at `target_velocity` with zero acceleration."""
     reach = plan_velocity_change(
         state.velocity, state.acceleration, peak_velocity, limits
     )
     reached = integrate_phases(state, reach)
-    brake = plan_velocity_change(peak_velocity, 0.0, 0.0, limits)
+    brake = plan_velocity_change(peak_velocity, 0.0, target_velocity, limits)
     braked = integrate_phases(
         AxisState(position=0.0, velocity=peak_velocity, acceleration=0.0), brake
     )
@@ -217,52 +224,108 @@ def build_cruise_plan(
     )
 
 
-def find_fastest_plan(
-    state: AxisState, target: float, limits: AxisLimits, direction: float
-) -> CruisePlan | None:
-    """Returns the valid plan with the fastest peak in one direction.
+@dataclass(frozen=True)
+class PeakBracket:
+    """Peak speeds in one direction whose plans last at least and at most
+    the wanted duration."""
 
+    direction: float
+    slow_speed: float
+    fast_speed: float
+
+
+def find_fastest_plan(
+    state: AxisState,
+    target: float,
+    limits: AxisLimits,
+    direction: float,
+    target_velocity: float = 0.0,
+) -> CruisePlan | None:
+    """Returns the fastest valid plan whose peak points in `direction`.
+
+    The candidates are the highest valid peak and, when they point the same
+    way, the start and target velocities: with a moving target, a cruise at
+    one of those can beat a higher peak that needs extra ramps.
     Returns None when no sampled peak in that direction is valid.
     """
     speeds = [fraction * limits.velocity for fraction in SPEED_FRACTIONS]
     plans = [
-        build_cruise_plan(state, target, direction * speed, limits) for speed in speeds
+        build_cruise_plan(state, target, direction * speed, limits, target_velocity)
+        for speed in speeds
     ]
     valid_indices = [index for index, plan in enumerate(plans) if plan.valid]
-    if not valid_indices:
+    candidates = [
+        plan
+        for velocity in (state.velocity, target_velocity)
+        if 0.0 < direction * velocity <= limits.velocity
+        for plan in [
+            build_cruise_plan(state, target, velocity, limits, target_velocity)
+        ]
+        if plan.valid
+    ]
+    if valid_indices:
+        best = valid_indices[-1]
+        candidates.append(
+            plans[best]
+            if best == len(speeds) - 1
+            else bisect_highest_peak(
+                state,
+                target,
+                limits,
+                PeakBracket(direction, speeds[best], speeds[best + 1]),
+                target_velocity,
+            )
+        )
+    if not candidates:
         return None
-    best = valid_indices[-1]
-    if best == len(speeds) - 1:
-        return plans[best]
-    low = speeds[best]
-    high = speeds[best + 1]
+    return min(candidates, key=lambda plan: plan.duration)
+
+
+def bisect_highest_peak(
+    state: AxisState,
+    target: float,
+    limits: AxisLimits,
+    bracket: PeakBracket,
+    target_velocity: float,
+) -> CruisePlan:
+    """Returns the valid plan with the highest peak inside `bracket`."""
+    direction = bracket.direction
+    low = bracket.slow_speed
+    high = bracket.fast_speed
     for _ in range(BISECTION_STEPS):
         middle = 0.5 * (low + high)
-        if build_cruise_plan(state, target, direction * middle, limits).valid:
+        plan = build_cruise_plan(
+            state, target, direction * middle, limits, target_velocity
+        )
+        if plan.valid:
             low = middle
         else:
             high = middle
-    return build_cruise_plan(state, target, direction * low, limits)
+    return build_cruise_plan(state, target, direction * low, limits, target_velocity)
 
 
-def is_settled(state: AxisState, target: float) -> bool:
-    """Returns True when the axis already rests on the target."""
+def is_settled(state: AxisState, target: float, target_velocity: float) -> bool:
+    """Returns True when the axis already rests on the target and should stay."""
     return (
-        state.position == target and state.velocity == 0.0 and state.acceleration == 0.0
+        target_velocity == 0.0
+        and state.position == target
+        and state.velocity == 0.0
+        and state.acceleration == 0.0
     )
 
 
 def plan_time_optimal(
-    state: AxisState, target: float, limits: AxisLimits
+    state: AxisState, target: float, limits: AxisLimits, target_velocity: float = 0.0
 ) -> list[JerkPhase]:
-    """Returns the fastest phases from `state` to rest at `target`."""
-    if is_settled(state, target):
+    """Returns the fastest phases from `state` to `target`, arriving at
+    `target_velocity` with zero acceleration."""
+    if is_settled(state, target, target_velocity):
         return []
     plans = [
         plan
         for plan in (
-            find_fastest_plan(state, target, limits, 1.0),
-            find_fastest_plan(state, target, limits, -1.0),
+            find_fastest_plan(state, target, limits, 1.0, target_velocity),
+            find_fastest_plan(state, target, limits, -1.0, target_velocity),
         )
         if plan is not None
     ]
@@ -271,69 +334,168 @@ def plan_time_optimal(
     return min(plans, key=lambda plan: plan.duration).to_phases()
 
 
-def plan_with_duration(
-    state: AxisState, target: float, limits: AxisLimits, duration: float
-) -> list[JerkPhase] | None:
-    """Returns phases that reach rest at `target` in exactly `duration` s.
+@dataclass(frozen=True)
+class AxisGoal:
+    """Where one axis starts, where it must arrive, and how fast."""
 
-    A slower peak lengthens the cruise, so bisection on the peak speed finds
-    the duration. Returns None when no sampled peak brackets it.
+    start: AxisState
+    target: float
+    target_velocity: float
+    limits: AxisLimits
+
+
+@dataclass(frozen=True)
+class DirectionalSearch:
+    """Sampled plans whose peaks point one way, slowest peak first.
+
+    The last plan is the fastest one in that direction.
     """
-    if is_settled(state, target):
-        return [JerkPhase(duration, 0.0)] if duration > 0.0 else []
+
+    direction: float
+    speeds: list[float]
+    plans: list[CruisePlan]
+
+    @property
+    def fastest(self) -> CruisePlan:
+        """Returns the fastest plan in this direction."""
+        return self.plans[-1]
+
+
+@dataclass(frozen=True)
+class DurationSearch:
+    """What one axis needs to hit any duration, computed once per segment."""
+
+    goal: AxisGoal
+    settled: bool
+    directions: list[DirectionalSearch]
+
+    @property
+    def fastest_duration(self) -> float:
+        """Returns the shortest duration, or raises when none is reachable."""
+        if self.settled:
+            return 0.0
+        if not self.directions:
+            raise ValueError("no jerk-limited profile reaches the target")
+        return min(search.fastest.duration for search in self.directions)
+
+
+def prepare_duration_search(goal: AxisGoal) -> DurationSearch:
+    """Returns the sampled plans of `goal` in both directions."""
+    if is_settled(goal.start, goal.target, goal.target_velocity):
+        return DurationSearch(goal, True, [])
+    directions = []
     for direction in (1.0, -1.0):
-        fastest = find_fastest_plan(state, target, limits, direction)
+        fastest = find_fastest_plan(
+            goal.start, goal.target, goal.limits, direction, goal.target_velocity
+        )
         if fastest is None:
             continue
         top_speed = abs(fastest.peak_velocity)
         speeds = [
-            fraction * limits.velocity
+            fraction * goal.limits.velocity
             for fraction in SPEED_FRACTIONS
-            if fraction * limits.velocity < top_speed
-        ] + [top_speed]
+            if fraction * goal.limits.velocity < top_speed
+        ]
         plans = [
-            build_cruise_plan(state, target, direction * speed, limits)
+            build_cruise_plan(
+                goal.start,
+                goal.target,
+                direction * speed,
+                goal.limits,
+                goal.target_velocity,
+            )
             for speed in speeds
         ]
+        directions.append(
+            DirectionalSearch(direction, [*speeds, top_speed], [*plans, fastest])
+        )
+    return DurationSearch(goal, False, directions)
+
+
+def find_duration_solver(
+    search: DurationSearch, duration: float
+) -> Callable[[], list[JerkPhase]] | None:
+    """Returns a function that plans the searched axis for exactly `duration`
+    s, or None when no sampled peak brackets it.
+
+    Finding the bracket is cheap and the bisection is not, so the caller
+    bisects only once every axis has a bracket.
+    """
+    if search.settled:
+        return lambda: [JerkPhase(duration, 0.0)] if duration > 0.0 else []
+    goal = search.goal
+    for directional in search.directions:
+        # The slowest axis asks for its own fastest duration, which the
+        # sampled brackets below can miss by rounding.
+        fastest = directional.fastest
+        if abs(fastest.duration - duration) <= CRUISE_TOLERANCE * duration:
+            return lambda plan=fastest: pad_to_duration(plan.to_phases(), duration)
+        speeds = directional.speeds
+        plans = directional.plans
         for index in range(len(speeds) - 1, 0, -1):
             fast = plans[index]
             slow = plans[index - 1]
-            if not (fast.valid and slow.valid):
-                continue
-            if fast.duration <= duration <= slow.duration:
-                return bisect_duration(
-                    state,
-                    target,
-                    limits,
-                    direction,
-                    speeds[index - 1],
-                    speeds[index],
+            if fast.valid and slow.valid and fast.duration <= duration <= slow.duration:
+                bracket = PeakBracket(
+                    directional.direction, speeds[index - 1], speeds[index]
+                )
+                return lambda bracket=bracket: bisect_duration(
+                    goal.start,
+                    goal.target,
+                    goal.limits,
+                    bracket,
                     duration,
+                    goal.target_velocity,
                 )
     return None
+
+
+def plan_with_duration(
+    state: AxisState,
+    target: float,
+    limits: AxisLimits,
+    duration: float,
+    target_velocity: float = 0.0,
+) -> list[JerkPhase] | None:
+    """Returns phases that reach `target` at `target_velocity` in exactly
+    `duration` s, or None when the sampled peaks cannot hit it."""
+    search = prepare_duration_search(AxisGoal(state, target, target_velocity, limits))
+    solver = find_duration_solver(search, duration)
+    return None if solver is None else solver()
 
 
 def bisect_duration(
     state: AxisState,
     target: float,
     limits: AxisLimits,
-    direction: float,
-    slow_speed: float,
-    fast_speed: float,
+    bracket: PeakBracket,
     duration: float,
+    target_velocity: float,
 ) -> list[JerkPhase]:
     """Returns the plan between two peak speeds that lasts `duration`."""
+    slow_speed = bracket.slow_speed
+    fast_speed = bracket.fast_speed
     for _ in range(BISECTION_STEPS):
         middle = 0.5 * (slow_speed + fast_speed)
-        plan = build_cruise_plan(state, target, direction * middle, limits)
+        plan = build_cruise_plan(
+            state, target, bracket.direction * middle, limits, target_velocity
+        )
         if plan.valid and plan.duration <= duration:
             fast_speed = middle
         else:
             slow_speed = middle
-    plan = build_cruise_plan(state, target, direction * fast_speed, limits)
-    phases = plan.to_phases()
-    # The bisection leaves the duration short by up to its resolution, so a
-    # final hold at rest makes every axis end at the same instant.
+    plan = build_cruise_plan(
+        state, target, bracket.direction * fast_speed, limits, target_velocity
+    )
+    return pad_to_duration(plan.to_phases(), duration)
+
+
+def pad_to_duration(phases: list[JerkPhase], duration: float) -> list[JerkPhase]:
+    """Returns the phases with a final zero-jerk span up to `duration`.
+
+    Bisection leaves a plan short by up to its resolution, so the span makes
+    every axis end at the same instant. It moves the axis by under 1e-15.
+    """
     padding = duration - sum_durations(phases)
     return drop_empty_phases([*phases, JerkPhase(max(padding, 0.0), 0.0)])
 
@@ -342,14 +504,37 @@ def plan_segment(
     start_states: list[AxisState],
     targets: NDArray[np.float64],
     limits: list[AxisLimits],
+    target_velocities: NDArray[np.float64] | None = None,
+    max_attempts: int = MAX_SYNCHRONIZATION_ATTEMPTS,
+    max_duration: float = math.inf,
 ) -> Segment:
-    """Returns the synchronized motion of every axis to rest at `targets`."""
+    """Returns the synchronized motion of every axis to `targets`.
+
+    Each axis arrives at its `target_velocities` entry, or at rest when it is
+    None, with zero acceleration. Raises ValueError when the axes cannot be
+    synchronized within `max_attempts` growths of the duration, or not
+    within `max_duration` s.
+    """
+    end_velocities = (
+        np.zeros(len(start_states))
+        if target_velocities is None
+        else np.asarray(target_velocities, dtype=np.float64)
+    )
     at_rest = all(
         state.velocity == 0.0 and state.acceleration == 0.0 for state in start_states
     )
-    if at_rest:
+    if at_rest and not np.any(end_velocities):
         return plan_straight_segment(start_states, targets, limits)
-    return plan_timed_segment(start_states, targets, limits)
+    return plan_timed_segment(
+        [
+            AxisGoal(state, float(target), float(velocity), axis_limits)
+            for state, target, velocity, axis_limits in zip(
+                start_states, targets, end_velocities, limits, strict=True
+            )
+        ],
+        max_attempts,
+        max_duration,
+    )
 
 
 def plan_straight_segment(
@@ -391,28 +576,19 @@ def plan_straight_segment(
 
 
 def plan_timed_segment(
-    start_states: list[AxisState],
-    targets: NDArray[np.float64],
-    limits: list[AxisLimits],
+    goals: list[AxisGoal], max_attempts: int, max_duration: float
 ) -> Segment:
     """Returns motion in which every axis takes the slowest axis's time."""
-    duration = max(
-        sum_durations(plan_time_optimal(state, float(target), axis_limits))
-        for state, target, axis_limits in zip(
-            start_states, targets, limits, strict=True
-        )
-    )
-    for _ in range(MAX_SYNCHRONIZATION_ATTEMPTS):
-        phases = [
-            plan_with_duration(state, float(target), axis_limits, duration)
-            for state, target, axis_limits in zip(
-                start_states, targets, limits, strict=True
-            )
-        ]
-        if all(axis_phases is not None for axis_phases in phases):
+    searches = [prepare_duration_search(goal) for goal in goals]
+    duration = max(search.fastest_duration for search in searches)
+    for _ in range(max_attempts):
+        if duration > max_duration:
+            break
+        solvers = [find_duration_solver(search, duration) for search in searches]
+        if all(solver is not None for solver in solvers):
             return Segment(
-                start_states=tuple(start_states),
-                phases=tuple(tuple(axis_phases or []) for axis_phases in phases),
+                start_states=tuple(goal.start for goal in goals),
+                phases=tuple(tuple(solver()) for solver in solvers if solver),
                 duration=duration,
             )
         duration *= SYNCHRONIZATION_GROWTH
