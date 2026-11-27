@@ -306,6 +306,73 @@
             <div id="bar-jump"></div>
           </div>
         </section>
+        <section id="playground" class="playground">
+          <h2>Playground: your own waypoints and limits</h2>
+          <p class="section-hint">
+            A two-joint robot with no arm drawn, only its joint angles. Each white dot is a
+            waypoint. Drag a dot to move it, click empty space to add one, and double-click or
+            right-click a dot to remove it. Every algorithm replans at once. The small dots along
+            each curve are 0.25 s apart, so wide gaps mean fast motion and bunched dots mean slow
+            motion.
+          </p>
+          <div class="playground-grid">
+            <div class="playground-stage">
+              <div class="playground-canvas-box"><canvas id="playground-canvas"></canvas></div>
+              <div class="playback">
+                <button id="playground-play" type="button" aria-label="Pause">Pause</button>
+                <span id="playground-time">0.00 s</span>
+                <label><input id="playground-marks" type="checkbox" checked /> Time marks</label>
+                <button id="playground-reset" type="button" class="secondary">
+                  Reset waypoints and limits
+                </button>
+              </div>
+            </div>
+            <div class="playground-controls">
+              <fieldset>
+                <legend>Limits per joint</legend>
+                <label
+                  ><input id="playground-link" type="checkbox" checked /> Same limits for both
+                  joints</label
+                >
+                <div id="playground-limits" class="limit-grid"></div>
+                <p class="hint">
+                  Only the jerk-limited planner and the min-jerk baseline read the jerk limit.
+                </p>
+              </fieldset>
+              <fieldset>
+                <legend>Show</legend>
+                <div id="playground-legend" class="legend"></div>
+              </fieldset>
+              <p id="playground-failures" class="hint" hidden></p>
+              <div id="playground-bar-finish"></div>
+              <div id="playground-bar-usage"></div>
+            </div>
+          </div>
+          <div class="charts-header">
+            <h3>Joint profiles</h3>
+            <label class="select"
+              >Joint
+              <select id="playground-joint">
+                <option value="0">Joint 1</option>
+                <option value="1">Joint 2</option>
+              </select></label
+            >
+          </div>
+          <div class="chart-grid">
+            <figure>
+              <figcaption><strong>Velocity</strong> against the dashed limits.</figcaption>
+              <div id="playground-chart-velocity"></div>
+            </figure>
+            <figure>
+              <figcaption><strong>Acceleration</strong> against the dashed limits.</figcaption>
+              <div id="playground-chart-acceleration"></div>
+            </figure>
+            <figure>
+              <figcaption><strong>Jerk</strong>, cut off at 3x the limit.</figcaption>
+              <div id="playground-chart-jerk"></div>
+            </figure>
+          </div>
+        </section>
         <section class="notes">
           <h2>The algorithms in more detail</h2>
           <div class="table-scroll"><table id="notes"></table></div>

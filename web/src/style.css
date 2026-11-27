@@ -689,3 +689,107 @@ button.inline {
 [hidden] {
   display: none !important;
 }
+
+.playground {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.playground-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 12px;
+}
+
+.playground-stage {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* The canvas fills its box absolutely, because its pixel size feeds back into flex layout. */
+.playground-canvas-box {
+  position: relative;
+  flex: 1;
+  min-height: 420px;
+}
+
+#playground-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--scene-background);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#playground-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  min-width: 56px;
+}
+
+#playground-reset {
+  margin-left: auto;
+}
+
+.playground-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.playground-controls > div {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.limit-grid {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.limit-head {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.limit-name small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.limit-cell {
+  display: grid;
+  grid-template-columns: 1fr 34px;
+  align-items: center;
+  gap: 4px;
+}
+
+.limit-cell input {
+  min-width: 0;
+}
+
+.limit-cell output {
+  text-align: right;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .playground-grid {
+    grid-template-columns: 1fr;
+  }
+}
