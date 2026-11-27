@@ -141,6 +141,10 @@ The page offers the following:
 - **Views:** all robots overlaid in one viewer, or one tile per algorithm.
 - **Charts:** velocity, acceleration, and jerk of one joint against its
   limits, the phase plane, and summary bars.
+- **Playground:** a two-joint robot drawn in joint space. Drag, add, or
+  remove waypoints and change the per-joint velocity, acceleration, and
+  jerk limits. Every algorithm replans as you drag, and dots every 0.25 s
+  along each curve show where it moves fast or slow.
 
 Run it locally:
 
