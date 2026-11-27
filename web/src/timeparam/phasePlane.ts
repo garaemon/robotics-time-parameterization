@@ -54,11 +54,30 @@ export function isEmpty(interval: Interval): boolean {
   return interval.lower > interval.upper;
 }
 
-/** Returns a uniform grid on [0, length] merged with the path breakpoints. */
+/**
+ * A blend arc at a sharp corner can be far shorter than a uniform interval.
+ * With only one or two intervals, the constant-sddot steps cannot follow the
+ * turning tangent, and integration drives sdot^2 below zero.
+ */
+export const MIN_PIECE_INTERVAL_COUNT = 8;
+
+/**
+ * Returns a uniform grid on [0, length] merged with the path breakpoints.
+ *
+ * A piece with fewer than `MIN_PIECE_INTERVAL_COUNT` uniform intervals gets that many of its own.
+ */
 export function buildPathGrid(path: GeometricPath, intervalCount: number): Vector {
-  const merged = [
-    ...new Set([...computeLinspace(0, path.length, intervalCount + 1), ...path.breakpoints]),
-  ].sort((left, right) => left - right);
+  const uniform = computeLinspace(0, path.length, intervalCount + 1);
+  const shortPieces = path.breakpoints.slice(1).flatMap((end, index) => {
+    const start = at(path.breakpoints, index);
+    const insideCount = uniform.filter((value) => value > start && value < end).length;
+    return insideCount < MIN_PIECE_INTERVAL_COUNT - 1
+      ? computeLinspace(start, end, MIN_PIECE_INTERVAL_COUNT + 1)
+      : [];
+  });
+  const merged = [...new Set([...uniform, ...path.breakpoints, ...shortPieces])].sort(
+    (left, right) => left - right,
+  );
   const minimumSpacing = 1e-9 * Math.max(path.length, 1);
   const grid = merged.filter(
     (value, index) => index === 0 || value - at(merged, index - 1) > minimumSpacing,

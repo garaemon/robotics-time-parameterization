@@ -83,14 +83,29 @@ class Interval:
         return self.lower > self.upper
 
 
+# A blend arc at a sharp corner can be far shorter than a uniform interval.
+# With only one or two intervals, the constant-sddot steps cannot follow the
+# turning tangent, and integration drives sdot^2 below zero.
+MIN_PIECE_INTERVAL_COUNT = 8
+
+
 def build_path_grid(path: GeometricPath, interval_count: int) -> NDArray[np.float64]:
     """Returns a uniform grid on [0, length] merged with the path breakpoints.
 
     The breakpoints keep each grid interval inside one smooth piece of the
     path, so constraints evaluated at the interval start hold for the piece.
+    A piece with fewer than `MIN_PIECE_INTERVAL_COUNT` uniform intervals gets
+    that many of its own.
     """
     uniform = np.linspace(0.0, path.length, interval_count + 1)
-    merged = np.unique(np.concatenate([uniform, path.breakpoints]))
+    breakpoints = np.asarray(path.breakpoints, dtype=float)
+    short_pieces = [
+        np.linspace(start, end, MIN_PIECE_INTERVAL_COUNT + 1)
+        for start, end in zip(breakpoints[:-1], breakpoints[1:], strict=True)
+        if np.count_nonzero((uniform > start) & (uniform < end))
+        < MIN_PIECE_INTERVAL_COUNT - 1
+    ]
+    merged = np.unique(np.concatenate([uniform, breakpoints, *short_pieces]))
     minimum_spacing = 1e-9 * max(path.length, 1.0)
     keep = np.concatenate([[True], np.diff(merged) > minimum_spacing])
     grid = merged[keep]
