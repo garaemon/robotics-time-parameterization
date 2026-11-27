@@ -5,6 +5,12 @@ import pytest
 from ruckig import InputParameter, Result, Ruckig
 from ruckig import Trajectory as RuckigTrajectory
 
+from timeparam import (
+    JerkLimitedWaypoints,
+    KinematicLimits,
+    Problem,
+    compute_limit_usage,
+)
 from timeparam.algorithms.jerk_limited import (
     AxisLimits,
     AxisState,
@@ -13,6 +19,7 @@ from timeparam.algorithms.jerk_limited import (
     plan_with_duration,
     sum_durations,
 )
+from timeparam.golden import build_figure_eight_waypoints, build_limits
 
 AXIS_LIMITS = AxisLimits(velocity=1.0, acceleration=2.0, jerk=10.0)
 CASES = [
@@ -22,6 +29,8 @@ CASES = [
     (AxisState(0.0, -0.5, 0.0), 0.5, 0.9),
     (AxisState(0.0, 0.8, 0.0), 0.05, 0.8),
 ]
+# As dense as the web demo's 16 segments, where stopping costs the most.
+PROBLEM = Problem(build_figure_eight_waypoints(6, 17), build_limits(6))
 
 
 def compute_ruckig_duration(state: AxisState, target: float, velocity: float):
@@ -83,3 +92,59 @@ def test_plan_with_duration_should_reach_target_velocity_on_time(
         [1.2 * fastest, target, velocity],
         atol=1e-9,
     )
+
+
+def plan_pass_through():
+    return JerkLimitedWaypoints(pass_through=True).parameterize(PROBLEM)
+
+
+def test_pass_through_should_be_faster_than_stopping():
+    stopping = JerkLimitedWaypoints().parameterize(PROBLEM).trajectory.duration
+
+    duration = plan_pass_through().trajectory.duration
+
+    assert duration < 0.8 * stopping
+
+
+def test_pass_through_should_visit_every_waypoint():
+    trajectory = plan_pass_through().trajectory
+
+    samples = trajectory.sample(trajectory.waypoint_times)
+
+    np.testing.assert_allclose(samples.positions, PROBLEM.waypoints, atol=1e-9)
+
+
+def test_pass_through_should_keep_moving_at_most_inner_waypoints():
+    trajectory = plan_pass_through().trajectory
+
+    samples = trajectory.sample(trajectory.waypoint_times[1:-1])
+
+    # A waypoint whose velocity the jerk limit cannot reach falls back to a stop.
+    assert np.mean(np.linalg.norm(samples.velocities, axis=1) > 0.05) >= 0.75
+
+
+def test_pass_through_should_end_at_rest():
+    trajectory = plan_pass_through().trajectory
+
+    end = trajectory.sample(np.array([trajectory.duration]))
+
+    np.testing.assert_allclose(end.velocities, 0.0, atol=1e-9)
+
+
+def test_pass_through_should_respect_every_limit():
+    trajectory = plan_pass_through().trajectory
+
+    usage = compute_limit_usage(trajectory, PROBLEM.limits, sample_count=20001)
+
+    assert max(usage.velocity, usage.acceleration, usage.jerk or 0.0) <= 1.01
+
+
+def test_pass_through_should_work_without_jerk_limits():
+    problem = Problem(
+        PROBLEM.waypoints,
+        KinematicLimits(PROBLEM.limits.velocity, PROBLEM.limits.acceleration),
+    )
+
+    trajectory = JerkLimitedWaypoints(pass_through=True).parameterize(problem)
+
+    assert trajectory.trajectory.duration > 0.0

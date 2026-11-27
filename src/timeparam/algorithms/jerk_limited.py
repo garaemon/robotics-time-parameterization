@@ -5,14 +5,17 @@ This module plans the same kind of motion with closed-form pieces only, so
 the web demo can run an identical copy in the browser:
 
 - One axis moves with piecewise constant jerk. A profile changes velocity to
-  a peak, cruises, and brakes to rest. The peak is the fastest one whose
-  distance fits, found by sampling and bisection.
-- Several axes moving from rest follow the straight line to the target, like
-  ruckig's phase synchronization.
-- Several axes moving from a moving state all take the slowest axis's time,
-  like ruckig's time synchronization.
+  a peak, cruises, and changes to the target velocity. The peak is the
+  fastest one whose distance fits, found by sampling and bisection.
+- Several axes moving from rest to rest follow the straight line to the
+  target, like ruckig's phase synchronization.
+- Otherwise, every axis takes the slowest axis's time, like ruckig's time
+  synchronization.
 
-Each segment between waypoints ends at rest, as in `RuckigWaypoints`.
+By default, each segment between waypoints ends at rest, as in
+`RuckigWaypoints`. With `pass_through`, inner waypoints are crossed at
+TOPP-RA's velocity there, the approach of Ruckig Pro that the free ruckig
+offers only through a cloud API.
 
 Ruckig enumerates more profile shapes. From a moving state, the fastest
 profile can change velocity slower than possible to fit the distance, which
@@ -27,6 +30,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from timeparam.algorithms.reachability import ReachabilityAnalysis
 from timeparam.problem import ParameterizationResult, Problem
 from timeparam.trajectory import TrajectorySamples
 
@@ -43,6 +47,11 @@ CRUISE_TOLERANCE = 1e-12
 # Each failed synchronization attempt lengthens the common duration this much.
 SYNCHRONIZATION_GROWTH = 1.01
 MAX_SYNCHRONIZATION_ATTEMPTS = 200
+# Fractions of TOPP-RA's waypoint velocity tried before stopping there.
+PASS_THROUGH_SCALES = (1.0, 0.7, 0.5, 0.3, 0.15)
+# A pass-through attempt gives up early, since a lower velocity often fits.
+PASS_THROUGH_ATTEMPTS = 30
+PASS_THROUGH_INTERVAL_COUNT = 100
 
 
 @dataclass(frozen=True)
@@ -626,6 +635,11 @@ class JerkLimitedTrajectory:
     def duration(self) -> float:
         return float(self._segment_starts[-1])
 
+    @property
+    def waypoint_times(self) -> NDArray[np.float64]:
+        """Returns the time at which the motion reaches each waypoint."""
+        return self._segment_starts.copy()
+
     def sample(self, times: ArrayLike) -> TrajectorySamples:
         clipped_times = np.clip(np.atleast_1d(np.asarray(times, float)), 0, None)
         clipped_times = np.minimum(clipped_times, self.duration)
@@ -650,19 +664,98 @@ class JerkLimitedTrajectory:
         )
 
 
+def compute_waypoint_velocities(problem: Problem) -> NDArray[np.float64]:
+    """Returns the joint velocity of TOPP-RA's motion at each waypoint.
+
+    TOPP-RA follows the spline through the waypoints, so q'(s) sdot at each
+    knot is a pass-through velocity that already respects the velocity
+    limit and leaves room to stop at the last waypoint.
+    """
+    result = ReachabilityAnalysis(PASS_THROUGH_INTERVAL_COUNT).parameterize(problem)
+    path = result.path
+    profile = result.phase_profile
+    if path is None or profile is None:
+        raise ValueError("TOPP-RA returned no phase profile")
+    knots = path.breakpoints
+    speeds = np.sqrt(np.interp(knots, profile.grid, profile.speeds**2))
+    velocities = path.evaluate(knots, 1) * speeds[:, None]
+    velocities[-1] = 0.0
+    return velocities
+
+
+@dataclass(frozen=True)
+class PlannedSegment:
+    """A segment and the exact state it ends in, at a waypoint."""
+
+    segment: Segment
+    end_states: list[AxisState]
+
+
+def plan_pass_through_segment(
+    states: list[AxisState],
+    target: NDArray[np.float64],
+    velocity: NDArray[np.float64],
+    limits: list[AxisLimits],
+) -> PlannedSegment:
+    """Returns the segment to `target`, passing it as fast as possible.
+
+    A jerk-limited axis cannot always reach the wanted velocity in time, so
+    the velocity is scaled down until the axes synchronize. TOPP-RA ignores
+    jerk, so some velocities force an axis to back up and return; a plan
+    slower than stopping at the waypoint is rejected for that reason.
+    """
+    stop = PlannedSegment(
+        plan_segment(states, target, limits),
+        build_end_states(target, np.zeros_like(velocity)),
+    )
+    if not np.any(velocity):
+        return stop
+    for scale in PASS_THROUGH_SCALES:
+        end_velocity = scale * velocity
+        try:
+            segment = plan_segment(
+                states,
+                target,
+                limits,
+                end_velocity,
+                PASS_THROUGH_ATTEMPTS,
+                stop.segment.duration,
+            )
+        except ValueError:
+            continue
+        return PlannedSegment(segment, build_end_states(target, end_velocity))
+    return stop
+
+
+def build_end_states(
+    target: NDArray[np.float64], velocity: NDArray[np.float64]
+) -> list[AxisState]:
+    """Returns the planned arrival states, free of integration rounding."""
+    return [
+        AxisState(float(position), float(axis_velocity), 0.0)
+        for position, axis_velocity in zip(target, velocity, strict=True)
+    ]
+
+
 @dataclass(frozen=True)
 class JerkLimitedWaypoints:
-    """Stop-and-go jerk-limited motion through the raw problem waypoints.
+    """Jerk-limited motion through the raw problem waypoints.
 
-    Plans the same motion as `RuckigWaypoints` without the ruckig library.
+    By default, the motion stops at every waypoint, like `RuckigWaypoints`,
+    because the free ruckig plans waypoints only through a cloud API. With
+    `pass_through`, each inner waypoint is crossed at TOPP-RA's velocity
+    there, or a fraction of it when the jerk limit cannot reach it.
     When the limits have no jerk bound, the jerk limit defaults to
     `default_jerk_ratio` times the acceleration limit (1/s).
     """
 
+    pass_through: bool = False
     default_jerk_ratio: float = 10.0
 
     @property
     def name(self) -> str:
+        if self.pass_through:
+            return "Jerk-limited pass-through"
         return "Jerk-limited (Ruckig-style)"
 
     def parameterize(self, problem: Problem) -> ParameterizationResult:
@@ -689,9 +782,15 @@ class JerkLimitedWaypoints:
                 strict=True,
             )
         ]
-        for target in problem.waypoints[1:]:
-            segments.append(plan_segment(states, target, axis_limits))
-            states = [AxisState(float(position), 0.0, 0.0) for position in target]
+        velocities = (
+            compute_waypoint_velocities(problem)
+            if self.pass_through
+            else np.zeros_like(problem.waypoints)
+        )
+        for target, velocity in zip(problem.waypoints[1:], velocities[1:], strict=True):
+            planned = plan_pass_through_segment(states, target, velocity, axis_limits)
+            segments.append(planned.segment)
+            states = planned.end_states
         return ParameterizationResult(
             algorithm=self.name,
             trajectory=JerkLimitedTrajectory(segments),

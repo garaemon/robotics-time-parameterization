@@ -27,7 +27,7 @@ Every algorithm takes a `Problem` and returns a `ParameterizationResult`:
 | `IterativeParabolicTimeParameterization` | IPTP from MoveIt | Waypoints, heuristic | Port of the MoveIt 2 Humble C++ code |
 | `IterativeSplineParameterization` | ISP from MoveIt | Waypoints, heuristic | Port of the MoveIt 2 Humble C++ code |
 | `RuckigWaypoints` | Jerk-limited, stop at each waypoint | Waypoints, jerk-limited | Wraps [`ruckig`](https://github.com/pantor/ruckig) |
-| `JerkLimitedWaypoints` | Ruckig-style S-curves, stop at each waypoint | Waypoints, jerk-limited | Self-contained, no external library |
+| `JerkLimitedWaypoints` | Ruckig-style S-curves, stop at each waypoint or pass through it (`pass_through=True`) | Waypoints, jerk-limited | Self-contained, no external library |
 | `QuinticTimeScaling` | Minimum-jerk quintic time scaling (Flash and Hogan, 1985) | Path, fixed shape | Textbook baseline, bounds jerk too |
 | `TrapezoidalTimeScaling` | Trapezoidal velocity time scaling (LSPB) | Path, fixed shape | Textbook baseline |
 
@@ -49,7 +49,10 @@ The algorithms treat them as follows:
   ignore both.
 
 `JerkLimitedWaypoints` exists so that the web demo can run a jerk-limited
-planner in the browser. From rest, it matches ruckig's duration. From a
+planner in the browser. With `pass_through=True`, it crosses each inner
+waypoint at TOPP-RA's velocity there instead of stopping. TOPP-RA ignores
+jerk, so a waypoint whose velocity the jerk limit cannot reach in time gets
+a fraction of it, or a stop. From rest, it matches ruckig's duration. From a
 moving state, it can be up to a few percent slower, because its profile
 family misses some of ruckig's shapes.
 
