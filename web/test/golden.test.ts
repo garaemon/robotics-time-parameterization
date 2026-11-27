@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import golden from './fixtures/golden.json';
 import { buildAlgorithms } from '../src/timeparam';
+import { JerkLimitedWaypoints } from '../src/timeparam/algorithms/jerkLimited';
 import type { Problem } from '../src/timeparam/problem';
 
 interface GoldenResult {
@@ -65,10 +66,14 @@ function computeScale(rows: number[][]): number {
   return Math.max(1, ...rows.flat().map(Math.abs));
 }
 
-const algorithms = buildAlgorithms({
-  intervalCount: golden.settings.intervalCount,
-  waypointSampleCount: golden.settings.waypointSampleCount,
-});
+// The page shows only the pass-through planner, but the port keeps both.
+const algorithms = [
+  ...buildAlgorithms({
+    intervalCount: golden.settings.intervalCount,
+    waypointSampleCount: golden.settings.waypointSampleCount,
+  }),
+  new JerkLimitedWaypoints(),
+];
 
 describe.each(golden.cases as GoldenCase[])('$name', (goldenCase) => {
   const problem = buildProblem(goldenCase.problem);

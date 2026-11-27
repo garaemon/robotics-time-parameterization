@@ -41,7 +41,7 @@ describe('replanning while moving', () => {
     'Convex optimization',
     'Numerical integration',
     'ISP',
-    'Jerk-limited (Ruckig-style)',
+    'Jerk-limited pass-through',
   ])('%s should keep the velocity it had', (name) => {
     const timeline = controller.getTimelines()[NAMES.indexOf(name)]!;
 

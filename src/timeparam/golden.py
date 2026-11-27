@@ -51,6 +51,7 @@ def build_algorithms() -> list[TimeParameterizer]:
         IterativeParabolicTimeParameterization(sample_count=WAYPOINT_SAMPLE_COUNT),
         IterativeSplineParameterization(sample_count=WAYPOINT_SAMPLE_COUNT),
         JerkLimitedWaypoints(),
+        JerkLimitedWaypoints(pass_through=True),
         QuinticTimeScaling(INTERVAL_COUNT),
         TrapezoidalTimeScaling(interval_count=INTERVAL_COUNT),
     ]

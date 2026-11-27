@@ -12,7 +12,7 @@ const NAMES = buildAlgorithms(TELEOPERATION_SETTINGS).map((algorithm) => algorit
 const MODEL = ROBOT_MODELS[0]!;
 const CONTROL_PERIOD = 0.05;
 const CYCLES = 30;
-const JERK_LIMITED = NAMES.indexOf('Jerk-limited (Ruckig-style)');
+const JERK_LIMITED = NAMES.indexOf('Jerk-limited pass-through');
 const recordedWaypointCounts: number[][] = NAMES.map(() => []);
 
 /** Streams a hand target that sweeps sideways, like an operator moving a joystick. */
@@ -61,7 +61,7 @@ describe('teleoperation', () => {
   });
 
   it('should keep the jerk-limited planner continuous', () => {
-    const timeline = controller.getTimelines()[NAMES.indexOf('Jerk-limited (Ruckig-style)')]!;
+    const timeline = controller.getTimelines()[NAMES.indexOf('Jerk-limited pass-through')]!;
 
     expect(Math.max(...computeVelocityJumps(timeline))).toBeLessThan(0.02);
   });

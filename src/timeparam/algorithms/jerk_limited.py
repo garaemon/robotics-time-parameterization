@@ -677,7 +677,7 @@ def compute_waypoint_velocities(problem: Problem) -> NDArray[np.float64]:
     if path is None or profile is None:
         raise ValueError("TOPP-RA returned no phase profile")
     knots = path.breakpoints
-    speeds = np.sqrt(np.interp(knots, profile.grid, profile.speeds**2))
+    speeds = np.sqrt(np.interp(knots, profile.grid, profile.squared_speeds))
     velocities = path.evaluate(knots, 1) * speeds[:, None]
     velocities[-1] = 0.0
     return velocities

@@ -26,7 +26,7 @@ export function buildAlgorithms(settings: AlgorithmSettings): TimeParameterizer[
     new TimeOptimalTrajectoryGeneration(0.1, settings.intervalCount),
     new IterativeParabolicTimeParameterization(settings.waypointSampleCount),
     new IterativeSplineParameterization(settings.waypointSampleCount),
-    new JerkLimitedWaypoints(),
+    new JerkLimitedWaypoints(true),
     new QuinticTimeScaling(settings.intervalCount),
     new TrapezoidalTimeScaling(settings.intervalCount),
   ];
