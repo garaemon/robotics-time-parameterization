@@ -245,6 +245,14 @@
           <div class="chart-grid">
             <figure>
               <figcaption>
+                <strong>Position</strong>: the joint angle. Every curve visits the same waypoints in
+                the same order; the algorithms differ mostly in when they get there. A flat stretch
+                means the joint pauses.
+              </figcaption>
+              <div id="chart-position"></div>
+            </figure>
+            <figure>
+              <figcaption>
                 <strong>Velocity</strong>: should stay between the dashed limits. A sudden vertical
                 step is a velocity jump that no real motor can follow.
                 <button id="show-jump" type="button" class="inline">

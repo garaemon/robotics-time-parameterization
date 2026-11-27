@@ -89,7 +89,12 @@ export class App {
   private finishTime = 0;
   private readonly visible = SHORT_NAMES.map(() => true);
   private readonly scene: SceneView;
-  private readonly charts: { velocity: TimeChart; acceleration: TimeChart; jerk: TimeChart };
+  private readonly charts: {
+    position: TimeChart;
+    velocity: TimeChart;
+    acceleration: TimeChart;
+    jerk: TimeChart;
+  };
   private teleoperation: TeleoperationSession | undefined;
   private nextControl = CONTROL_PERIOD;
   private lastSlowRefresh = 0;
@@ -110,6 +115,7 @@ export class App {
       SHORT_NAMES,
     );
     this.charts = {
+      position: new TimeChart(getElement('chart-position'), 'rad'),
       velocity: new TimeChart(getElement('chart-velocity'), 'rad/s'),
       acceleration: new TimeChart(getElement('chart-acceleration'), 'rad/s²'),
       jerk: new TimeChart(getElement('chart-jerk'), 'rad/s³'),
@@ -319,6 +325,10 @@ export class App {
       }));
     const { velocity, acceleration, jerk } = this.model.limits;
     const jerkLimit = at(jerk ?? acceleration.map((value) => 10 * value), joint);
+    this.charts.position.setData({
+      times,
+      series: series((index, k) => at(at(at(states, index), k).position, joint)),
+    });
     this.charts.velocity.setData({
       times,
       series: series((index, k) => at(at(at(states, index), k).velocity, joint)),

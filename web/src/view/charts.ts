@@ -25,10 +25,21 @@ export interface ChartSeries {
 export interface ChartData {
   readonly times: number[];
   readonly series: readonly ChartSeries[];
-  /** Symmetric limit drawn as dashed lines at +limit and -limit. */
-  readonly limit: number;
-  /** Visible y range; values beyond it are clipped. */
-  readonly range: number;
+  /** Symmetric limit drawn as dashed lines at +limit and -limit; none when unset. */
+  readonly limit?: number;
+  /** Visible y range [-range, range], clipping values beyond it; fits the data when unset. */
+  readonly range?: number;
+}
+
+/** Returns the y range of the series with a little headroom, for charts without a limit. */
+function fitRange(series: readonly ChartSeries[]): [number, number] {
+  const values = series.flatMap((entry) =>
+    entry.values.filter((value): value is number => value !== null),
+  );
+  const lower = Math.min(...values);
+  const upper = Math.max(...values);
+  const margin = Math.max(0.05 * (upper - lower), 1e-3);
+  return values.length === 0 ? [-1, 1] : [lower - margin, upper + margin];
 }
 
 /** One chart with a vertical line that follows the playback time. */
@@ -54,17 +65,23 @@ export class TimeChart {
     const theme = readTheme();
     const axisStyle = buildAxisStyle(theme);
     const limitColor = theme.inkMuted;
+    const { limit, range } = data;
+    // The limit series stay even without a limit, since the legend CSS hides
+    // the last two entries.
     const aligned: AlignedData = [
       data.times,
       ...data.series.map((series) => series.values),
-      data.times.map(() => data.limit),
-      data.times.map(() => -data.limit),
+      data.times.map(() => (limit === undefined ? null : limit)),
+      data.times.map(() => (limit === undefined ? null : -limit)),
     ];
     const options: Options = {
       ...this.measure(),
       legend: { show: true, live: true },
       cursor: { drag: { x: false, y: false }, points: { size: 5 } },
-      scales: { x: { time: false }, y: { range: [-data.range, data.range] } },
+      scales: {
+        x: { time: false },
+        y: { range: range === undefined ? fitRange(data.series) : [-range, range] },
+      },
       axes: [
         { ...axisStyle, label: 'time (s)', labelSize: 16, labelFont: axisStyle.font },
         { ...axisStyle, label: this.unit, labelSize: 16, labelFont: axisStyle.font, size: 50 },
