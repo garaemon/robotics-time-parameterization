@@ -282,9 +282,10 @@
                 <strong>Phase plane</strong>: how fast each path-based plan moves along its path
                 (solid), against the fastest speed the limits allow at each point (dashed, the
                 maximum velocity curve or MVC). A solid line touching its dashed line is as fast as
-                possible there. Only TOPP-RA, Convex, NI, and TOTG plan along a path, so only they
-                appear. TOTG's curve looks different because it follows its own path of straight
-                lines and arcs.
+                possible there. Only TOPP-RA, Convex, NI, TOTG, and the min-jerk and trapezoid
+                baselines plan along a path, so only they appear. TOTG's curve looks different
+                because it follows its own path of straight lines and arcs. The baselines keep one
+                fixed shape, so they stay far below the dashed line.
               </figcaption>
               <canvas id="phase-plane"></canvas>
             </figure>
