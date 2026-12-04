@@ -8,9 +8,12 @@ those curves.
 
 Real NI codes locate switch points analytically and treat dynamic
 singularities specially (Pham, 2014). This educational version instead starts
-curves from every grid point on the MVC. Each curve bounds every feasible
-profile from above, so the extra curves cost time but never change the
-envelope, and the true switch points are always among the starts.
+curves from every grid point on the MVC, so the true switch points are
+always among the starts. In continuous time each extra curve bounds every
+feasible profile from above and leaves the envelope unchanged. On the grid
+that can fail: where the maximum acceleration falls steeply as x grows, a
+curve that starts higher can land lower one step later, and the envelope
+then dips slightly below the TOPP-RA profile.
 """
 
 import time
