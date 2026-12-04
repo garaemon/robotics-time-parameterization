@@ -45,7 +45,8 @@ export const TOPP_RA_DOC: AlgorithmDoc = {
         '<p>Those programs have only two variables, so they can be solved exactly without a ' +
         'general solver. Each row $a u + b x \\in [l, h]$ with $a \\ne 0$ bounds $u$ between two ' +
         'lines in $x$: $u \\ge (l - b x)/a$ and $u \\le (h - b x)/a$, with the sides swapped ' +
-        'when $a < 0$. Rows with $a = 0$, such as the velocity limits, bound $x$ directly. Some ' +
+        'when $a < 0$. Rows with $a = 0$, such as the velocity limits at $s_i$, bound $x$ directly; at $s_{i+1}$ ' +
+        'the same limits involve $x_i + 2\\Delta_i u$ and so get $a \\ne 0$. Some ' +
         '$u$ exists exactly when every lower line lies below every upper line, so each pair of ' +
         'a lower and an upper line cuts the $x$ range at their crossing. A parallel pair, ' +
         'such as the two sides of one row, never crosses: it either holds for every $x$ or ' +
@@ -62,7 +63,8 @@ export const TOPP_RA_DOC: AlgorithmDoc = {
         'shorter time. Pham and Pham prove that this greedy choice reaches the optimum of ' +
         'the same discretized problem for a small enough grid when the path has no ' +
         "zero-inertia points, where some $q_j'(s)$ crosses zero. Where such points exist, " +
-        'the extra time over that discrete optimum is at most $O(\\Delta)$. The Convex page ' +
+        'the extra time is at most $O(\\Delta)$. The figure path has them: joint 2 reverses ' +
+        'twice, which is why the greedy pass is not exactly optimal. The Convex page ' +
         'computes the discrete optimum directly. On the figure below, the greedy pass takes ' +
         '6.495827 s against the optimum of 6.495824 s, a gap of a few microseconds. ' +
         'The resulting profile is the same bang-bang curve that numerical ' +
@@ -98,7 +100,7 @@ export const TOPP_RA_DOC: AlgorithmDoc = {
       'above, instead of calling a general LP solver.',
     'Only kinematic limits are modeled. The original also handles torque limits, ' +
       'which are linear in $(u, x)$ in the same way.',
-    'A short path piece, such as a tight blend, always gets at least eight grid intervals.',
+    'A short spline segment always gets at least eight grid intervals.',
   ],
   strengths: [
     'Time-optimal up to the grid resolution, with a guarantee instead of a heuristic.',

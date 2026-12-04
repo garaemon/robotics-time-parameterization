@@ -69,7 +69,8 @@ export const OVERVIEW_SECTIONS: readonly DocSection[] = [
       "$q''(0) = q''(L) = 0$. When the robot already moves at the start, the start " +
       "condition becomes $q'(0) = v_0 / \\lVert v_0 \\rVert$ for the start joint velocity $v_0$ " +
       'instead, and the end stays natural. Consecutive waypoints must differ.</li>' +
-      '<li><strong>Grid.</strong> The path-based methods use $N = 100$ uniform intervals on ' +
+      '<li><strong>Grid.</strong> The path-based methods use $N = 100$ uniform intervals (the comparison page lets the ' +
+      'reader change $N$; the figures here always use 100) on ' +
       "$[0, L]$, merged with the <em>breakpoints</em> of the path, where $q''$ may jump: the " +
       'spline knots, or the line and arc ends of a TOTG path. A path piece between two ' +
       'breakpoints that has fewer than 7 uniform points strictly inside it gets 8 equal ' +

@@ -109,7 +109,8 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
     'Only kinematic limits are modeled. The original also handles torque limits.',
   ],
   strengths: [
-    'Gives the exact bang-bang optimum when it succeeds.',
+    'The classical method gives the exact bang-bang optimum when it succeeds; the grid ' +
+      'version here can land slightly below it.',
     'Very fast when switch points are found directly: the cost is roughly linear in the ' +
       'number of grid points.',
     'The phase plane gives a clear picture of why the optimum looks the way it does.',
