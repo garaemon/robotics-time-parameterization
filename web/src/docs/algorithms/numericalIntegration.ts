@@ -56,41 +56,44 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
         'going forward, and a braking curve never drops below it going backward. Each curve ' +
         'is therefore an upper bound on every feasible profile, and so is their lower ' +
         'envelope. With the right switch points, the envelope is itself feasible, so no ' +
-        'profile can be faster: it is the time-optimal one.</p>',
+        'profile can be faster: it is the time-optimal one.</p>' +
+        '<p>The argument holds for the continuous curves, which cannot cross. On a grid, a ' +
+        'step can break it. Where $u_{\\max}$ falls steeply as $x$ grows, a step of length ' +
+        '$\\Delta_i$ from a higher $x_i$ can land at a lower $x_{i+1}$, so a curve started ' +
+        'higher can end up below a feasible profile. The step shrinks with the grid, and so ' +
+        'does the effect.</p>',
     },
   ],
   steps: [
-    'Fit the path through the waypoints, place a grid of $N + 1$ points along it, and ' +
-      'compute the MVC.',
-    'Integrate forward with maximum acceleration from the start speed until the curve ' +
-      'reaches the goal or crosses the MVC.',
-    'Integrate backward with maximum deceleration from $(L, 0)$ until the curve reaches ' +
-      '$s = 0$ or crosses the MVC.',
-    'Locate the switch points on the MVC. From each one, integrate backward with maximum ' +
-      'deceleration and forward with maximum acceleration.',
-    'Take the lower envelope of all curves and the MVC as the profile $x(s)$.',
+    'Fit the path, place the grid, and compute the stage MVC $\\bar x_i$ at every grid point.',
+    'Start curves: an accelerating one at $(s_0, \\min(x_{\\text{start}}, \\bar x_0))$, a ' +
+      'braking one at $(s_N, 0)$, and one of each at $(s_i, \\bar x_i)$ for every grid ' +
+      'index $i$ with $0 < \\bar x_i < \\infty$.',
+    'Step every accelerating curve forward with its largest admissible $u_i$, and every ' +
+      'braking curve backward to its largest admissible predecessor, until it leaves the ' +
+      'grid or ends.',
+    'Take $x_i = \\min(\\bar x_i, \\text{every curve defined at } i)$ as the profile. Fail if ' +
+      'some grid point has no curve.',
     'Convert the speeds into times with $t_{i+1} - t_i = 2\\Delta_i / (\\sqrt{x_i} + \\sqrt{x_{i+1}})$.',
   ],
   implementation: [
     'The path, grid, and start speed follow the shared setup on the overview page, as for ' +
       'TOPP-RA and Convex.',
-    'The curves start and stop at a stage MVC $c_i$. For $i < N$, $c_i$ is the largest ' +
-      '$x_i$, within the velocity cap at $s_i$ and at least 0, for which one constant ' +
-      '$u_i$ meets the acceleration limits at $s_i$ with $x_i$ and at $s_{i+1}$ with ' +
-      '$x_i + 2\\Delta_i u_i$. The demo solves that two-variable LP exactly, as on the ' +
-      'TOPP-RA page. $c_N$ uses the limits at $s_N$ alone.',
-    'The demo does not search for switch points. It starts one accelerating and one braking ' +
-      'curve at every grid index $i = 0, \\dots, N$ with $0 < c_i < \\infty$, at ' +
-      '$x_i = c_i$. Two more curves start from the boundary: an accelerating one at ' +
-      '$s_0$ and a braking one at $(s_N, 0)$.',
-    'Each extra curve is also an upper bound, so it never cuts the envelope below the ' +
-      'optimum, and the true switch points, to grid resolution, are among the starts. That ' +
-      'brute force replaces the special-case code for singular points, at a cost: $O(N^2)$ ' +
-      'steps instead of $O(N)$. Here it takes about 3 times as long as TOPP-RA at 100 ' +
-      'intervals and about 10 times as long at 400.',
-    'A forward step takes the largest $u_i$ that the stage limits allow at the known ' +
-      '$x_i$, with the limits at $s_{i+1}$ applied to $x_i + 2\\Delta_i u_i$, and sets ' +
-      '$x_{i+1} = x_i + 2\\Delta_i u_i$.',
+    'The demo replaces the switch-point search of the original with brute force: the ' +
+      'steps above start curves from every grid point on the MVC, and the true switch ' +
+      'points, to grid resolution, are among the starts. That also removes the special ' +
+      'cases for singular points, at a cost of $O(N^2)$ steps instead of $O(N)$. Here it ' +
+      'takes about 3 times as long as TOPP-RA at 100 intervals and about 10 times as long ' +
+      'at 400.',
+    'The stage MVC $\\bar x_i$, for $i < N$, is the largest $x_i$, within the velocity cap ' +
+      'at $s_i$ and at least 0, for which one constant $u_i$ meets the acceleration limits ' +
+      'at $s_i$ with $x_i$ and at $s_{i+1}$ with $x_i + 2\\Delta_i u_i$. The demo solves ' +
+      'that two-variable LP exactly, as on the TOPP-RA page. $\\bar x_N$ uses the limits at ' +
+      '$s_N$ alone.',
+    'A forward step takes the largest $u_i$ that these stage limits allow at the known ' +
+      '$x_i$ and sets $x_{i+1} = x_i + 2\\Delta_i u_i$. The stage limits leave out the ' +
+      'velocity cap at $s_{i+1}$. That cap enters through the test against ' +
+      '$\\bar x_{i+1}$, which lies under it.',
     'A backward step knows $x_{i+1}$ but not $x_i$. It substitutes ' +
       '$u_i = (x_{i+1} - x_i) / (2\\Delta_i)$ into every stage limit, at both ends, which ' +
       'turns each one into a bound on $x_i$ alone, and takes the largest $x_i$ that meets ' +
@@ -98,13 +101,11 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
       'by the hardest admissible braking. Both steps are exact for the discretized ' +
       'problem, not Euler steps.',
     'A curve ends, and is undefined from there on, when no $u_i$ is admissible at its ' +
-      'current $x$, or when the next value exceeds the stage MVC by more than a relative ' +
-      '$10^{-7}$.',
-    'The profile is $x_i = \\min(c_i, \\text{every curve defined at } i)$. If some grid ' +
-      'point has no curve at all, the run fails with an error.',
-    'The first forward curve starts at the start speed, capped at $c_0$. If the robot ' +
-      'cannot stop in time even from there, the braking curves cut $x_0$ further down, so ' +
-      'the path speed jumps down at $t = 0$, as with TOPP-RA’s clip.',
+      'current $x$, or when its next value $v$ exceeds $\\bar x + 10^{-7}(1 + \\bar x)$. ' +
+      'A value within that tolerance is kept unclipped, and the curve continues from it; ' +
+      'only the final minimum with $\\bar x_i$ clips the profile.',
+    'If the robot cannot stop in time from the capped start speed, the braking curves cut ' +
+      '$x_0$ further down, so the path speed jumps down at $t = 0$, as with TOPP-RA’s clip.',
     'Only kinematic limits are modeled. The original also handles torque limits.',
   ],
   strengths: [
@@ -119,8 +120,8 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
       'special-case code, and small numerical errors can make the integration fail.',
     'Bang-bang: the acceleration jumps between its extremes, so jerk is unbounded.',
     'Handles only constraints linear in $(u, x)$. Jerk limits do not fit.',
-    'On a grid, the switches fall on grid points, so the profile is slightly slower than the ' +
-      'optimum until the grid is fine.',
+    'On a coarse grid, a curve started high on the MVC can overshoot downward in its first ' +
+      'step and pull the envelope below the optimum, as on this page.',
   ],
   useWhen:
     'You want to understand where the time-optimal profile comes from, or you already have a ' +
@@ -128,11 +129,14 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
     'result with less fragile code, and the TOPP README itself recommends it.',
   figureGuide:
     'NI and TOPP-RA share the path and the dashed maximum velocity curve, and their profiles ' +
-    'nearly coincide. Look in the phase plane where the profile leaves the MVC to brake and ' +
-    'then rejoins it, near 35% and 73% of the path: there the NI curve dips slightly below ' +
-    'the muted TOPP-RA curve, because its switches can only fall on grid points. That small ' +
-    'gap makes NI take 6.53 s instead of 6.50 s; on a grid of 400 intervals the difference ' +
-    'shrinks to a few milliseconds. The acceleration chart shows the same bang-bang steps.',
+    'mostly coincide. Look in the phase plane just after the profile leaves the MVC, near ' +
+    '34% and 72% of the path. There the maximum acceleration is negative and falls steeply ' +
+    'with speed, so an accelerating curve started on the MVC, above the profile, one grid ' +
+    'point earlier overshoots downward in a single step. The NI curve drops below the ' +
+    'muted TOPP-RA curve ' +
+    'and needs several stages to climb back. That gap makes NI take 6.53 s instead of ' +
+    '6.50 s; on a grid of 400 intervals it shrinks to a few milliseconds. The acceleration ' +
+    'chart shows the same bang-bang steps.',
   references: [
     {
       citation:

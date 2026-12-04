@@ -50,22 +50,23 @@ export const TOTG_DOC: AlgorithmDoc = {
         'jumps of the MVC between lines and arcs, and at points where the acceleration ' +
         'limit curve is tangent to the braking direction or not differentiable. They also ' +
         'treat the velocity limit curve separately, so the profile can slide along it ' +
-        'instead of switching back and forth.</p>' +
+        'instead of switching back and forth. Because the candidates are known, the ' +
+        'original finds the switch points analytically and integrates only from them; this ' +
+        'demo skips that search, as the steps below show.</p>' +
         '<p>The robot must start and end at rest. That suits a planner that hands over one ' +
         'complete motion, but a replan in mid-motion restarts from zero speed, which is why ' +
         'the commanded speed jumps.</p>',
     },
   ],
   steps: [
-    'Join the waypoints with straight lines.',
-    'Replace each corner with a circular arc tangent to both lines, at most $\\delta$ away ' +
-      'from the waypoint.',
-    'Compute the maximum velocity curve along the lines and arcs.',
-    'Integrate forward with maximum acceleration from rest at $s = 0$, and backward with ' +
-      'maximum deceleration from rest at $s = L$.',
-    'Wherever the forward curve meets the MVC, find the next switch point, and integrate ' +
-      'backward and forward from it.',
-    'Take the lower envelope as the profile and convert it into times.',
+    'Join the waypoints with straight lines, and replace each corner with a circular arc ' +
+      'tangent to both lines, at most $\\delta$ away from the waypoint.',
+    'Place the grid on the line-and-arc path, as in the shared setup, with every line-arc ' +
+      'boundary as a grid point.',
+    'Run this demo’s NI on that grid from rest to rest: compute the stage MVC, start ' +
+      'accelerating and braking curves from every grid point on it and from both ends, and ' +
+      'take their lower envelope.',
+    'Convert the speeds into times with $t_{i+1} - t_i = 2\\Delta_i / (\\sqrt{x_i} + \\sqrt{x_{i+1}})$.',
   ],
   implementation: [
     'TOTG receives the raw waypoints and builds its own path; it ignores the spline of the ' +
@@ -73,7 +74,8 @@ export const TOTG_DOC: AlgorithmDoc = {
     'For waypoint $q_i$, let $d_{\\text{in}}$ and $d_{\\text{out}}$ be the unit directions ' +
       'of the lines into and out of it, with $\\cos\\alpha = d_{\\text{in}} \\cdot ' +
       'd_{\\text{out}}$. A corner with $\\cos\\alpha > 1 - 10^{-9}$ gets no arc, and the ' +
-      'line runs straight through it. A corner with $\\cos\\alpha < -1 + 10^{-9}$, a ' +
+      'line runs straight through it as one piece, with no breakpoint at that waypoint. ' +
+      'A corner with $\\cos\\alpha < -1 + 10^{-9}$, a ' +
       'full reversal, cannot be blended, and the run fails with an error.',
     'Otherwise the arc uses $\\ell$ and $r$ from above, with $\\delta = 0.1$ rad in ' +
       'joint space; MoveIt’s default path tolerance is also 0.1. Its center is ' +
@@ -125,7 +127,7 @@ export const TOTG_DOC: AlgorithmDoc = {
     'down. In the phase plane, TOTG has its own dashed MVC: flat along each line, with a ' +
     'deep dip at each of the two arcs. The profile rides the flat cap, brakes into each ' +
     'arc, and accelerates out. The line-and-arc path is about 4% shorter than the spline, ' +
-    'so TOTG finishes sooner than TOPP-RA. The velocity and acceleration charts show the ' +
+    'so TOTG finishes in 6.05 s against 6.50 s for TOPP-RA. The velocity and acceleration charts show the ' +
     'usual bang-bang shape within the dashed limits.',
   references: [
     {

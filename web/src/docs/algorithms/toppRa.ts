@@ -47,7 +47,9 @@ export const TOPP_RA_DOC: AlgorithmDoc = {
         'lines in $x$: $u \\ge (l - b x)/a$ and $u \\le (h - b x)/a$, with the sides swapped ' +
         'when $a < 0$. Rows with $a = 0$, such as the velocity limits, bound $x$ directly. Some ' +
         '$u$ exists exactly when every lower line lies below every upper line, so each pair of ' +
-        'a lower and an upper line cuts the $x$ range at their crossing. Eliminating $u$ this ' +
+        'a lower and an upper line cuts the $x$ range at their crossing. A parallel pair, ' +
+        'such as the two sides of one row, never crosses: it either holds for every $x$ or ' +
+        'for none, and in the second case the stage is infeasible. Eliminating $u$ this ' +
         'way leaves an interval of $x$, which is $K_i$; an empty interval means the goal ' +
         'cannot be reached, and the page reports the algorithm as failed.</p>',
     },
@@ -101,7 +103,9 @@ export const TOPP_RA_DOC: AlgorithmDoc = {
   strengths: [
     'Time-optimal up to the grid resolution, with a guarantee instead of a heuristic.',
     'Robust: no switch points to search for and no special cases at dynamic singularities.',
-    'Fast: $O(mN)$ for $m$ constraints and $N$ stages, about a millisecond here.',
+    'Fast: each stage costs $O(m^2)$ for $m$ constraint rows with the pairwise elimination ' +
+      'used here, or $O(m)$ with an LP method that scales better, and $m$ is small for a ' +
+      'robot arm. The whole run takes about a millisecond here.',
     'Starts from any path speed, so it replans smoothly while the robot moves.',
     'The controllable sets tell a planner which speeds are safe at every point, for free.',
   ],

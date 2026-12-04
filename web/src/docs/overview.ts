@@ -59,7 +59,8 @@ export const OVERVIEW_SECTIONS: readonly DocSection[] = [
       '<ul>' +
       '<li><strong>Problem.</strong> Waypoints $(-1.6, -0.9)$, $(-0.6, 0.9)$, $(0.5, -0.7)$, ' +
       '$(1.6, 0.8)$ rad, which the reader can drag. Each joint has velocity limit 1 rad/s, ' +
-      'acceleration limit 2 rad/s², and jerk limit 10 rad/s³. The robot starts and ends at rest.</li>' +
+      'acceleration limit 2 rad/s², and jerk limit 10 rad/s³. By default the robot starts and ' +
+      'ends at rest.</li>' +
       '<li><strong>Path.</strong> A cubic spline through the waypoints $p_0, \\dots, p_n$, one ' +
       'per joint, with knots at the cumulative Euclidean distances in joint space: ' +
       '$s_0 = 0$ and $s_{k+1} = s_k + \\lVert p_{k+1} - p_k \\rVert$. So $s$ runs from $0$ to ' +
@@ -72,13 +73,13 @@ export const OVERVIEW_SECTIONS: readonly DocSection[] = [
       "$[0, L]$, merged with the <em>breakpoints</em> of the path, where $q''$ may jump: the " +
       'spline knots, or the line and arc ends of a TOTG path. A path piece between two ' +
       'breakpoints that has fewer than 7 uniform points strictly inside it gets 8 equal ' +
-      'intervals of its own on top. Grid points closer than $10^{-9} \\max(L, 1)$ are merged. ' +
+      'intervals of its own, merged with the uniform points. Grid points closer than $10^{-9} \\max(L, 1)$ are merged. ' +
       'At a breakpoint, a constraint row uses the derivatives of the piece that the ' +
       'interval at hand lies in.</li>' +
       '<li><strong>Start speed.</strong> A start joint velocity $v_0$ becomes the path speed ' +
       "$\\dot s_0 = \\max\\bigl(q'(0) \\cdot v_0 / \\lVert q'(0) \\rVert^2, 0\\bigr)$, " +
       'its projection onto the path.</li>' +
-      '<li><strong>Playback.</strong> A path-based result is a speed $x_i$ at each grid ' +
+      '<li><strong>Playback.</strong> A path-based result is a squared path speed $x_i$ at each grid ' +
       'point. Between grid points, $\\ddot s = (x_{i+1} - x_i) / (2\\Delta_i)$ is constant, so ' +
       '$s(t)$ is quadratic and the interval takes ' +
       '$2\\Delta_i / (\\sqrt{x_i} + \\sqrt{x_{i+1}})$. The joints follow $q(s(t))$ on the ' +

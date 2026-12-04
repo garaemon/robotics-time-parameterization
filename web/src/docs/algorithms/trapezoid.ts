@@ -11,12 +11,13 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     'jumps at the corners of the trapezoid.',
   sections: [
     {
-      heading: 'A fixed shape with one free number',
+      heading: 'A fixed shape stretched in time',
       body:
         '<p>The path $q(s)$ with $s \\in [0, L]$ is the same spline that TOPP-RA uses, as ' +
         'defined in the shared setup on the overview page. A ' +
         'fixed-shape time scaling sets $s(t) = L\\,\\sigma(t / T)$ for a shape $\\sigma$ ' +
-        'chosen in advance and picks only the duration $T$. With $\\tau = t / T$, the joint ' +
+        'chosen in advance. Here $\\sigma$ has one parameter, the blend $r$ of the next ' +
+        'section, and for a given $r$ only the duration $T$ is left. With $\\tau = t / T$, the joint ' +
         'velocity and acceleration are</p>' +
         "$$\\dot q = q'(s)\\,\\frac{L\\,\\sigma'(\\tau)}{T}, \\qquad " +
         "\\ddot q = q'(s)\\,\\frac{L\\,\\sigma''(\\tau)}{T^2} + " +
@@ -71,7 +72,9 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     'Scan 25 values of $r$ evenly over $[0.02, 0.5]$, endpoints included, so the step is ' +
       '$0.02$. Keep the $r_1$ with the smallest $T(r)$, the smallest $r$ on a tie.',
     'Scan 17 evenly spaced values over $[\\max(r_1 - 0.02, 0.01),\\ \\min(r_1 + 0.02, 0.5)]$, ' +
-      'endpoints included, and keep the best in the same way.',
+      'endpoints included, and keep the best in the same way. Only these 17 values compete. ' +
+      'They contain $r_1$ itself, up to rounding, except when $r_1 = 0.02$: then the range is ' +
+      '$[0.01, 0.04]$ and $0.02$ is not on it.',
     'Play back $q(L\\,\\sigma(t / T))$ for $t \\in [0, T]$ with the chosen $r$ and $T$.',
   ],
   implementation: [
@@ -84,8 +87,8 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     'The uniform $\\tau$ grid has as many intervals as the path grid of the other methods, ' +
       '100 on this page, and limits are checked only at the samples. The knot $\\tau$ values ' +
       'come from bisecting $\\sigma(\\tau) = s_k / L$.',
-    'A corner sample sees only one side of the acceleration step, but the uniform grid has ' +
-      'samples on both sides of every corner, so the blend side is checked one sample away.',
+    'At $\\tau = r$ and $\\tau = 1 - r$ the code evaluates the cruise piece, so the ' +
+      'acceleration of the blend is checked at the neighboring sample instead.',
     "The phase plane plots $\\dot s = L\\,\\sigma'(\\tau)/T$ at each point of the path grid.",
     'The motion always starts and ends at rest. A nonzero start velocity is ignored, so a ' +
       'replan makes the speed jump to zero.',

@@ -35,17 +35,18 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
         '$$p \\mathrel{+}= v h + \\tfrac12 a h^2 + \\tfrac16 j h^3, \\quad ' +
         'v \\mathrel{+}= a h + \\tfrac12 j h^2, \\quad a \\mathrel{+}= j h.$$' +
         '<p>The building block brings $(v_0, a_0)$ to $(v_1, 0)$ as fast as possible. ' +
-        'First $a_0$ is clipped to $[-A, A]$. Ramping $a_0$ straight to zero would end at ' +
-        'the settled velocity $v_s = v_0 + a_0|a_0| / (2J)$. If $v_1 = v_s$, that single ' +
-        'ramp of length $|a_0|/J$ is the answer. Otherwise the direction ' +
-        '$d = \\operatorname{sign}(v_1 - v_s)$ says which way the acceleration must go, ' +
-        'and with the mirrored $\\tilde a = d\\,a_0$ and the gain $g = d\\,(v_1 - v_0)$ ' +
-        'the peak acceleration is</p>' +
+        'The phase lengths are computed from $a_0$ clipped to $[-A, A]$; the clipping ' +
+        'does not change the start state, which the phases are then applied to as it is. ' +
+        'Ramping $a_0$ straight to zero would end at the settled velocity ' +
+        '$v_s = v_0 + a_0|a_0| / (2J)$. If $v_1 = v_s$, that single ramp of length ' +
+        '$|a_0|/J$ is the answer. Otherwise the sign $d = \\operatorname{sign}(v_1 - v_s)$ ' +
+        'says which way the acceleration must go, and with the mirrored ' +
+        '$\\tilde a = d\\,a_0$ and the gain $g = d\\,(v_1 - v_0)$ the peak acceleration is</p>' +
         '$$a_p = \\sqrt{J g + \\tilde a^2 / 2}.$$' +
         '<p>The change is three phases: jerk $dJ$ for $(a_p - \\tilde a)/J$, jerk $0$ for ' +
-        'a hold $h$, and jerk $-dJ$ for $a_p/J$. When $a_p \\le A$, the hold is zero. ' +
+        'a hold $w$, and jerk $-dJ$ for $a_p/J$. When $a_p \\le A$, the hold is zero. ' +
         'Otherwise $a_p$ is clipped to $A$ and the hold makes up the missing gain:</p>' +
-        '$$h = \\frac{g - (2A^2 - \\tilde a^2)/(2J)}{A}.$$' +
+        '$$w = \\frac{g - (2A^2 - \\tilde a^2)/(2J)}{A}.$$' +
         '<p>The mirroring covers decreases and negative $a_0$ with the same formula. It ' +
         'also covers overshoot: when $a_0$ is so large that even ramping it to zero passes ' +
         '$v_1$, $v_s$ lies beyond $v_1$, $d$ flips, and the acceleration ramps through ' +
@@ -57,52 +58,66 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
       body:
         '<p>A move to position $p_f$, arriving with velocity $v_f$ and zero acceleration, ' +
         'is built for a chosen nonzero cruise velocity $v_p$. It changes velocity from ' +
-        '$(v_0, a_0)$ to $v_p$, cruises, and changes from $v_p$ to $v_f$. With $R$ the ' +
-        'distance the two changes leave over, the cruise lasts $R / v_p$, and the move ' +
-        'is <em>valid</em> when $R$ has the sign of $v_p$, with a rounding slack of ' +
-        '$10^{-12}(1 + |R|)$. The duration is the sum of the phases, up to seven of them: the ' +
-        'classic S-curve. A $v_p$ of the opposite sign to $v_0$ makes the first change ' +
-        'pass through zero velocity, which is how a joint backs up.</p>' +
-        '<p>For each direction $\\delta = \\pm 1$, the planner tries ' +
-        '$v_p = \\delta\\,c\\,V$ for 72 fractions $c$: the eight values ' +
-        '$10^{-9}, 10^{-8}, \\dots, 10^{-2}$ and $k/64$ for $k = 1, \\dots, 64$. Among ' +
-        'the valid ones it takes the highest. If that is not $c = 1$, it bisects 60 ' +
-        'times between it and the next, invalid, sample and keeps the highest valid ' +
-        '$v_p$. A higher cruise is usually faster, but not always: when $v_0$ or $v_f$ ' +
-        'is itself fast, ramping to a different peak and back can cost more than ' +
-        'cruising at that velocity. So cruising at $v_0$ and cruising at $v_f$ are also ' +
-        'candidates, when they point in direction $\\delta$, do not exceed $V$, and give ' +
-        'a valid move. The shortest candidate wins, the first one on a tie, and then the ' +
-        'shorter of the two directions, positive first on a tie. A joint already resting ' +
-        'on a target it must reach at rest does not move. If neither direction has a ' +
-        'valid move, planning fails.</p>',
+        '$(v_0, a_0)$ to $v_p$, cruises, and changes from $v_p$ to $v_f$: up to seven ' +
+        'phases, the classic S-curve. A $v_p$ of the opposite sign to $v_0$ makes the ' +
+        'first change pass through zero velocity, which is how a joint backs up. Let ' +
+        '$R$ be the distance the two changes leave over. Then:</p>' +
+        '<ul>' +
+        '<li>The move is <em>valid</em> when $R$ has the sign of $v_p$, with a rounding ' +
+        'slack of $10^{-12}(1 + |R|)$.</li>' +
+        '<li>The cruise lasts $\\max(R / v_p, 0)$, so a slightly negative $R$ inside the ' +
+        'slack becomes no cruise at all.</li>' +
+        '<li>The duration is the sum of the phase lengths.</li>' +
+        '</ul>' +
+        '<p>A higher cruise is usually faster, but not always: when $v_0$ or $v_f$ is ' +
+        'itself fast, ramping to a different peak and back can cost more than cruising at ' +
+        'that velocity. The search, for the positive and then the negative direction:</p>' +
+        '<ol>' +
+        '<li>Try $v_p = \\pm f V$ for 72 fractions $f$: the eight values ' +
+        '$10^{-9}, 10^{-8}, \\dots, 10^{-2}$ and $k/64$ for $k = 1, \\dots, 64$.</li>' +
+        '<li>Take the highest valid $f$. If it is below $1$, bisect 60 times between it ' +
+        'and the next, invalid, sample, and keep the highest valid $v_p$.</li>' +
+        '<li>Collect the candidates in this order: a cruise at $v_0$, a cruise at $v_f$, ' +
+        'and the move from step 2. A cruise at $v_0$ or $v_f$ counts only when that ' +
+        'velocity points in this direction, does not exceed $V$, and gives a valid ' +
+        'move.</li>' +
+        '<li>Keep the shortest candidate, the earliest in that order on a tie.</li>' +
+        '</ol>' +
+        '<p>The shorter of the two directions wins, the positive one on a tie. A joint ' +
+        'already resting on a target it must reach at rest does not move. If neither ' +
+        'direction has a valid move, planning fails.</p>',
     },
     {
       heading: 'Many joints: synchronization',
       body:
         '<p>When every joint starts and ends a segment at rest, the segment runs along ' +
-        'the straight line to the waypoint. With the distances $\\Delta_j$ of the moving ' +
+        'the straight line to the waypoint. With the distances $D_j$ of the moving ' +
         'joints, the planner solves one move of a scalar $\\lambda$ from $0$ to $1$ under ' +
-        'the limits $\\min_j V_j/|\\Delta_j|$, $\\min_j A_j/|\\Delta_j|$ and ' +
-        '$\\min_j J_j/|\\Delta_j|$, then gives joint $j$ the same phases with the jerk ' +
-        'scaled by $\\Delta_j$. Every joint is a scaled copy of one profile, so the joints ' +
-        'finish together on the line, like Ruckig’s phase synchronization.</p>' +
-        '<p>Otherwise each joint moves on its own, and the slowest joint’s fastest ' +
-        'duration sets the segment time $T$. Every other joint must take exactly $T$. ' +
-        'Per direction, it keeps the sampled moves whose $|v_p|$ is below its fastest ' +
-        'cruise, plus the fastest move itself. If $T$ matches the fastest duration up to ' +
-        'a relative $10^{-12}$, that move is used. Otherwise the planner walks down the ' +
-        'samples from the fastest and takes the first adjacent pair, both valid, whose ' +
-        'durations bracket $T$. It bisects $|v_p|$ 60 times between them, keeps the end ' +
-        'whose duration is at most $T$, and appends a zero-jerk span to reach $T$ ' +
-        'exactly. The positive direction is searched before the negative one, so a ' +
-        'joint can also meet $T$ by moving the other way first. A $v_p$ is never zero, ' +
-        'but the tiny fractions let a joint creep for as long as it must. A joint that ' +
-        'rests on its target just holds.</p>' +
-        '<p>The sampled durations need not bracket $T$ for every joint. ' +
-        'When some joint finds no bracket, $T$ grows by 1% and the search repeats, up ' +
-        'to 200 times. Ruckig also lowers the jerk or acceleration of a profile to ' +
-        'stretch it, so from a moving state this planner can be slower than Ruckig.</p>',
+        'the limits $\\min_j V_j/|D_j|$, $\\min_j A_j/|D_j|$ and $\\min_j J_j/|D_j|$, ' +
+        'then gives joint $j$ the same phases with the jerk scaled by $D_j$. Every joint ' +
+        'is a scaled copy of one profile, so the joints finish together on the line, ' +
+        'like Ruckig’s phase synchronization.</p>' +
+        '<p>Otherwise each joint moves on its own, and every joint, the slowest one ' +
+        'included, is fitted to a common time $T$:</p>' +
+        '<ol>' +
+        '<li>Per direction with a valid move, keep the sampled moves whose $|v_p|$ is ' +
+        'below the fastest cruise, plus the fastest move itself.</li>' +
+        '<li>Start with $T$ equal to the slowest joint’s fastest duration.</li>' +
+        '<li>For each joint, try the positive direction, then the negative one. If $T$ ' +
+        'matches the fastest duration up to a relative $10^{-12}$, use that move. ' +
+        'Otherwise walk down the samples from the fastest and take the first adjacent ' +
+        'pair, both valid, whose durations bracket $T$.</li>' +
+        '<li>A joint that rests on its target holds for $T$. A joint with no bracket in ' +
+        'either direction makes the attempt fail: grow $T$ by 1% and go back to step 3 ' +
+        'for every joint, up to 200 times.</li>' +
+        '<li>Once every joint has a bracket, bisect its $|v_p|$ 60 times, keep the end ' +
+        'whose duration is at most $T$, and append a zero-jerk span after the last phase ' +
+        'to reach $T$ exactly. That span lasts about the bisection resolution, so it ' +
+        'moves the joint by a negligible amount.</li>' +
+        '</ol>' +
+        '<p>A $v_p$ is never zero, but the tiny fractions let a joint creep for as long ' +
+        'as it must. Ruckig also lowers the jerk or acceleration of a profile to stretch ' +
+        'it, so from a moving state this planner can be slower than Ruckig.</p>',
     },
     {
       heading: 'Passing through waypoints',
@@ -116,14 +131,14 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
         'interpolates linearly, which is exact there. The last waypoint gets zero.</p>' +
         '<p>Each segment first plans the fallback: stop at the waypoint, synchronized as ' +
         'above with up to 200 lengthenings. It then tries the end velocities ' +
-        '$c\\,v_k$ for $c = 1, 0.7, 0.5, 0.3, 0.15$ in turn, with zero end acceleration. ' +
-        'An attempt fails when the joints do not synchronize within 30 lengthenings of ' +
-        '$T$, or when $T$ would exceed the duration of the stop. A failed attempt moves ' +
-        'on to the next $c$, and when all five fail, the segment stops. The TOPP-RA ' +
-        'velocities ignore jerk, so some of them force a joint to overshoot and come ' +
-        'back; the cap on $T$ rejects those. Between waypoints each joint follows its own ' +
-        'profile, so the joint-space curve leaves the spline and meets it again only at ' +
-        'the waypoints.</p>',
+        '$\\kappa\\,v_k$ for $\\kappa = 1, 0.7, 0.5, 0.3, 0.15$ in turn, with zero end ' +
+        'acceleration. An attempt fails when the joints do not synchronize within 30 ' +
+        'lengthenings of $T$, or when $T$ would exceed the duration of the stop. A failed ' +
+        'attempt moves on to the next $\\kappa$, and when all five fail, the segment ' +
+        'stops. The TOPP-RA velocities ignore jerk, so some of them force a joint to ' +
+        'overshoot and come back; the cap on $T$ rejects those. Between waypoints each ' +
+        'joint follows its own profile, so the joint-space curve leaves the spline and ' +
+        'meets it again only at the waypoints.</p>',
     },
   ],
   steps: [
@@ -133,8 +148,8 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
     'From the current state of every joint, plan the segment that stops at the next waypoint: ' +
       'along the straight line when every joint is at rest, else synchronized to the slowest ' +
       'joint. Its duration $T_{\\text{stop}}$ is the fallback.',
-    'For each scale $c$ in $1, 0.7, 0.5, 0.3, 0.15$, plan every joint’s fastest move to the ' +
-      'waypoint with velocity $c\\,v_k$ and zero acceleration.',
+    'For each scale $\\kappa$ in $1, 0.7, 0.5, 0.3, 0.15$, plan every joint’s fastest move ' +
+      'to the waypoint with velocity $\\kappa\\,v_k$ and zero acceleration.',
     'Set $T$ to the slowest joint’s fastest time, and fit every other joint to exactly $T$ ' +
       'by bisecting its cruise velocity. When some joint cannot hit $T$, lengthen $T$ by 1%, ' +
       'at most 30 times and never beyond $T_{\\text{stop}}$.',

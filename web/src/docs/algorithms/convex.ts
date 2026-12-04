@@ -64,6 +64,39 @@ export const CONVEX_DOC: AlgorithmDoc = {
         'are the exception: they involve $du/ds$ and are not convex in $x$, which needs ' +
         'sequential convex programming instead.</p>',
     },
+    {
+      heading: 'The barrier solver in this demo',
+      body:
+        '<p>The browser solver keeps $x_0$ and $x_N$ fixed and optimizes ' +
+        '$x_1, \\dots, x_{N-1}$. Its inequalities are the acceleration limits at both ends ' +
+        'of every stage, $x_i \\le$ the velocity cap wherever that cap is finite, and ' +
+        '$x_i \\ge 0$. Inequalities that involve only $x_0$ and $x_N$ are dropped, and ' +
+        '$m$ counts the rest. With $f_\\tau(x) = \\tau T(x) - \\sum_k \\log(\\text{slack}_k)$, ' +
+        'it runs:</p>' +
+        '<ol>' +
+        '<li>Build TOPP-RA’s controllable sets and its greedy profile, which is feasible.</li>' +
+        '<li>Find a strictly feasible start: scale $x_1, \\dots, x_{N-1}$ by $1 - \\sigma$ ' +
+        'for $\\sigma = 1/2, 1/4, \\dots$ while $\\sigma > 10^{-6}$ (19 tries), and take the ' +
+        'first candidate with every inequality strict. If none is, return the greedy ' +
+        'profile unchanged.</li>' +
+        '<li>Set $\\tau = 1$. While $m / \\tau > 10^{-9}$ s, minimize $f_\\tau$ from the ' +
+        'current point, then multiply $\\tau$ by 20. The test comes before each round, so ' +
+        'the last round uses the last $\\tau$ with $m / \\tau > 10^{-9}$ s, and the time it ' +
+        'loses to the barrier is at most $m / \\tau$, between $10^{-9}$ and ' +
+        '$2 \\times 10^{-8}$ s.</li>' +
+        '<li>Each round takes Newton steps $\\Delta x$, the solution of ' +
+        '$\\nabla^2 f_\\tau \\, \\Delta x = -\\nabla f_\\tau$, with the decrement ' +
+        '$\\lambda^2 = -\\nabla f_\\tau \\cdot \\Delta x$. It stops when ' +
+        '$\\lambda^2 / 2 < 10^{-12}$ or after 60 steps.</li>' +
+        '<li>Each step length $t$ starts at 1 and halves until ' +
+        '$f_\\tau(x + t\\Delta x) \\le f_\\tau(x) - 0.25\\, t \\lambda^2$, where a point ' +
+        'outside the feasible set counts as infinite. Below $t = 10^{-12}$ the round ends.</li>' +
+        '</ol>' +
+        '<p>The fallback in step 2 happens when the first or last stage leaves no room. For ' +
+        'example, a start speed clipped to the top of the controllable set already needs ' +
+        'the hardest braking in stage 0, so any lower $x_1$ breaks the limit. An inner ' +
+        '$x_i = 0$ also leaves no strict interior.</p>',
+    },
   ],
   steps: [
     'Fit the path through the waypoints and place a grid of $N + 1$ points along it.',
@@ -80,37 +113,18 @@ export const CONVEX_DOC: AlgorithmDoc = {
       'of every stage, exactly as in TOPP-RA.',
     'The Python library states the SOCP in CVXPY and solves it with Clarabel. No such ' +
       'solver runs in the browser, so the web demo solves the same program with its own ' +
-      'log-barrier interior-point method.',
-    'The program keeps $x_0$ and $x_N$ fixed and optimizes $x_1, \\dots, x_{N-1}$. Its ' +
-      'inequalities are the acceleration limits at both ends of every stage, ' +
-      '$x_i \\le$ the velocity cap wherever that cap is finite, and $x_i \\ge 0$. ' +
-      'Inequalities that involve only the fixed $x_0$ and $x_N$ are dropped; $m$ counts ' +
-      'the rest.',
-    'For each weight $\\tau = 1, 20, 400, \\dots$ while $m / \\tau > 10^{-9}$ s, the ' +
-      'demo minimizes $\\tau T(x) - \\sum_k \\log(\\text{slack}_k)$ with Newton steps, ' +
-      'starting from the previous minimizer. The duality gap of the last round, at most ' +
-      '$m / \\tau$, bounds the time lost to the barrier.',
-    'Each Newton round stops when half the squared Newton decrement $\\lambda^2 / 2$ ' +
-      'falls below $10^{-12}$, or after 60 steps. The step length starts at 1 and halves ' +
-      'until the barrier function drops by at least $0.25\\, t \\lambda^2$ for step length ' +
-      '$t$; a point outside the feasible set counts as infinite. Below a step length of ' +
-      '$10^{-12}$ the round ends.',
+      'log-barrier interior-point method, listed step by step in the previous section.',
     'Every term couples only $x_i$ and $x_{i+1}$, so the Newton system is tridiagonal and ' +
       'each step costs $O(N)$.',
-    'A barrier method must start strictly inside the feasible set. The demo builds ' +
-      'TOPP-RA’s controllable sets and takes the greedy profile, which is feasible. It ' +
-      'then scales the inner values $x_1, \\dots, x_{N-1}$ by $1 - \\sigma$ for ' +
-      '$\\sigma = 1/2, 1/4, \\dots$ while $\\sigma > 10^{-6}$ (19 tries), keeping $x_0$ ' +
-      'and $x_N$, and takes the first candidate with every kept inequality strict.',
-    'If no candidate works, the demo returns the greedy profile unchanged. That happens ' +
-      'when the first or last stage leaves no room: for example, a start speed clipped to ' +
-      'the top of the controllable set already needs the hardest braking in stage 0, so a ' +
-      'lower $x_1$ breaks the limit. An inner $x_i = 0$ also leaves no strict interior.',
-    'The same controllable sets clip a start speed that is too fast to stop in time.',
+    'Both versions first run TOPP-RA’s backward pass. If some controllable set $K_i$ is ' +
+      'empty, no motion meets the limits, and the run fails with an error before the ' +
+      'solver starts. Otherwise the sets clip a start speed that is too fast to stop in time.',
     'Only kinematic limits are modeled, although torque limits would fit the same program.',
   ],
   strengths: [
-    'Globally optimal for the grid, with a certificate of infeasibility when no motion exists.',
+    'Globally optimal for the grid. A general SOCP solver, such as Clarabel in the Python ' +
+      'library, also proves infeasibility when no motion exists. The demo’s barrier method ' +
+      'cannot; it relies on TOPP-RA’s backward pass for that.',
     'Flexible: any extra convex constraint or cost keeps the problem solvable.',
     'Uses off-the-shelf solvers instead of special-purpose code.',
     'Starts from any path speed, so it replans smoothly while the robot moves.',

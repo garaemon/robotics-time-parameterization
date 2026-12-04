@@ -33,10 +33,14 @@ export const IPTP_DOC: AlgorithmDoc = {
         'Its second derivative is the acceleration IPTP assigns to the middle waypoint:</p>' +
         '$$a_k = \\frac{2\\,(v_{k+1/2} - v_{k-1/2})}{h_{k-1} + h_k}.$$' +
         '<p>With the mirrored ends, the formula gives $a_0 = 2\\,(q_1 - q_0)/h_0^2$ and ' +
-        '$a_n = 2\\,(q_{n-1} - q_n)/h_{n-1}^2$. The name comes from this parabola. Lengthening $h_{k-1}$ or $h_k$ lowers both ' +
-        'segment velocities and widens the denominator, so $|a_k|$ always shrinks. The ' +
-        'method therefore only ever <em>stretches</em> time. It never shortens a segment, so ' +
-        'the segment velocities, which start at the velocity limit or below it, stay ' +
+        '$a_n = 2\\,(q_{n-1} - q_n)/h_{n-1}^2$. The name comes from this parabola. Lengthening one segment lowers only its own ' +
+        'velocity, so $|a_k|$ does not always shrink at first. For example, with ' +
+        '$v_{k-1/2} = 1$, $h_{k-1} = 1$, and $q_{k+1} - q_k = 0.5$, raising $h_k$ from 1 to ' +
+        '1.5 moves $a_k$ from $-0.5$ to $-0.533$. The denominator grows without bound, ' +
+        'though, so $a_k \\to 0$ as either duration grows, and the search for a long enough ' +
+        'segment always ends.</p>' +
+        '<p>By design, IPTP only ever <em>stretches</em> time. It never shortens a segment, ' +
+        'so the segment velocities, which start at the velocity limit or below it, stay ' +
         'within the limit.</p>',
     },
     {
@@ -64,7 +68,8 @@ export const IPTP_DOC: AlgorithmDoc = {
       '$|a_k| \\le \\ddot q_{j,\\max}$. Set $h_k$ to that value or to $h_k + 0.01$ s, ' +
       'whichever is smaller. At $k = 0$ the mirrored copy keeps the old $h_0$ during the search.',
     'Sweep the same joint backward over $k = n, \\dots, 1$, lengthening $h_{k-1}$, the ' +
-      'segment before the waypoint, in the same way. Both sweeps change the durations in ' +
+      'segment before the waypoint, in the same way. At $k = n$ the mirrored copy ' +
+      'likewise keeps the old $h_{n-1}$ during the search. Both sweeps change the durations in ' +
       'place, so later waypoints see the new values. The start is thus checked only forward, ' +
       'the goal only backward.',
     'One iteration runs both sweeps for every joint in turn. Stop after an iteration that ' +

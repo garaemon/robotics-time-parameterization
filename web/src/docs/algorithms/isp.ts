@@ -21,8 +21,7 @@ export const ISP_DOC: AlgorithmDoc = {
         'continuity of velocity gives one equation per interior waypoint:</p>' +
         '$$h_{k-1} a_{k-1} + 2\\,(h_{k-1} + h_k)\\,a_k + h_k a_{k+1} = 6\\,(m_k - m_{k-1}).$$' +
         '<p>The spline is <em>clamped</em>: the velocity is given at both ends, the start ' +
-        'velocity $v_0$ and zero at the goal. Those conditions add one equation at each end, ' +
-        'one at each end:</p>' +
+        'velocity $v_0$ and zero at the goal. Those conditions add one equation at each end:</p>' +
         '$$2h_0 a_0 + h_0 a_1 = 6\\,(m_0 - v_0), \\qquad ' +
         'h_{n-1} a_{n-1} + 2h_{n-1} a_n = 6\\,(v_n - m_{n-1}), \\quad v_n = 0.$$' +
         '<p>The system is tridiagonal, so the Thomas algorithm solves it in $O(n)$ time. ' +
@@ -41,8 +40,9 @@ export const ISP_DOC: AlgorithmDoc = {
         'the line from $q_0$ to its right neighbor, the second along the line from its left ' +
         'neighbor to $q_n$.</p>' +
         '<p>The code fits two trial splines. The <em>low</em> trial puts the first extra knot ' +
-        'on $q_0$ and the second on its left neighbor. The <em>high</em> trial puts the first ' +
-        'on its right neighbor and the second on $q_n$. Both knots move together between ' +
+        'on $q_0$ and the second on the waypoint before the second extra knot. The ' +
+        '<em>high</em> trial puts the first on the waypoint after the first extra knot and ' +
+        'the second on $q_n$. Both knots move together between ' +
         'the trials. It then solves $a_0 = 0$ for the first knot and $a_n = 0$ for the ' +
         'second by linear interpolation between the trials, each end on its own. This ' +
         'decoupled solve ignores that $a_0$ also depends a little on the second knot and ' +
@@ -127,6 +127,10 @@ export const ISP_DOC: AlgorithmDoc = {
       "table, about 10% on the comparison page's 6-axis arm.",
     'The jerk is not limited. It is constant on each segment and jumps at the knots.',
     'Velocity is checked only at the knots and can peak slightly above the limit between them.',
+    'The rating box reports that ISP stays within its limits. That holds on the comparison ' +
+      "page's 6-axis arm, from rest and when replanning while moving, within 0.4%. The " +
+      'exceptions on this page are the velocity between knots and a moving start on the ' +
+      'two-joint path, where the start acceleration can exceed its limit.',
     'From a moving start, the final scale leaves a nonzero start acceleration that can ' +
       'exceed the limit, as the section above shows.',
     'In MoveIt, a test in moveit2#1780 found that ISP returned a wrong final state for a ' +
@@ -144,7 +148,7 @@ export const ISP_DOC: AlgorithmDoc = {
     'pieces that starts and ends at zero and stays inside the dashed limits, while TOPP-RA ' +
     'jumps between them. The jerk chart shows the steps of a piecewise constant jerk, about ' +
     'twice the dashed limit at its peak for joint 1, but far below the spikes of TOPP-RA. ' +
-    'The total time is about 6.66 s, only 2% longer than the 6.50 s of TOPP-RA on this ' +
+    'The total time is about 6.66 s, about 2.5% longer than the 6.50 s of TOPP-RA on this ' +
     'gentle path.',
   references: [
     {

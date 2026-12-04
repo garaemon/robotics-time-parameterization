@@ -78,6 +78,10 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
       'linear between knots, so its extremes sit at the knots, which a coarse $\\tau$ grid ' +
       'can step over at high path speed. The joint acceleration also depends on ' +
       "$q'\\,\\ddot s$, so this is a heuristic, not a guarantee.",
+    "The jerk term needs $q'''$, which jumps at each knot. The knot sample lands on the knot " +
+      "only up to rounding of the bisection, so it reads $q'''$ from whichever piece the " +
+      'rounding falls in, the piece to the right when it lands exactly on the knot. The other ' +
+      'side is checked only at the neighboring uniform samples.',
     'The spline rejects repeated consecutive waypoints, so $L > 0$ and $\\tau = s / L$ is ' +
       'always defined.',
     'Limits are checked only at the samples, so a tiny overshoot between samples is possible.',
