@@ -15,7 +15,11 @@ import {
   type TimedWaypoints,
 } from './waypoints';
 
-/** The stretch loop stops once every acceleration is within 1% of its limit. */
+/**
+ * The stretch loop stops once sqrt(acceleration / limit) is at most this factor,
+ * so the acceleration may still be about 2% over its limit; the final uniform
+ * scaling removes that excess.
+ */
 const CONVERGENCE_FACTOR = 1.01;
 /** Each stretch applies 1/16 of the factor that the acceleration asks for. */
 const STRETCH_DAMPING = 16;
