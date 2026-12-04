@@ -151,6 +151,8 @@ The page offers the following:
   page, with the derivation, the exact steps the demo runs, and a live
   two-joint figure against TOPP-RA. The overview page states the setup
   that every figure shares.
+  The page text lives in Markdown files under `web/src/docs/`, with TeX
+  between dollar signs.
 
 Run it locally:
 

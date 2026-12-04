@@ -1,27 +1,31 @@
-/** The algorithm pages, in the order of buildAlgorithms(). */
+/** The algorithm pages, in the order of buildAlgorithms(), and the overview page. */
 
-import { TOPP_RA_DOC } from './algorithms/toppRa';
-import { CONVEX_DOC } from './algorithms/convex';
-import { NUMERICAL_INTEGRATION_DOC } from './algorithms/numericalIntegration';
-import { TOTG_DOC } from './algorithms/totg';
-import { IPTP_DOC } from './algorithms/iptp';
-import { ISP_DOC } from './algorithms/isp';
-import { JERK_LIMITED_DOC } from './algorithms/jerkLimited';
-import { MIN_JERK_DOC } from './algorithms/minJerk';
-import { TRAPEZOID_DOC } from './algorithms/trapezoid';
-import type { AlgorithmDoc } from './types';
+import convex from './algorithms/convex.md?raw';
+import iptp from './algorithms/iptp.md?raw';
+import isp from './algorithms/isp.md?raw';
+import jerkLimited from './algorithms/jerk-limited.md?raw';
+import minJerk from './algorithms/min-jerk.md?raw';
+import numericalIntegration from './algorithms/ni.md?raw';
+import toppRa from './algorithms/topp-ra.md?raw';
+import totg from './algorithms/totg.md?raw';
+import trapezoid from './algorithms/trapezoid.md?raw';
+import { parseAlgorithmDoc, parseOverviewDoc } from './markdown';
+import overview from './overview.md?raw';
+import type { AlgorithmDoc, OverviewDoc } from './types';
 
 export const ALGORITHM_DOCS: readonly AlgorithmDoc[] = [
-  TOPP_RA_DOC,
-  CONVEX_DOC,
-  NUMERICAL_INTEGRATION_DOC,
-  TOTG_DOC,
-  IPTP_DOC,
-  ISP_DOC,
-  JERK_LIMITED_DOC,
-  MIN_JERK_DOC,
-  TRAPEZOID_DOC,
-];
+  toppRa,
+  convex,
+  numericalIntegration,
+  totg,
+  iptp,
+  isp,
+  jerkLimited,
+  minJerk,
+  trapezoid,
+].map(parseAlgorithmDoc);
+
+export const OVERVIEW_DOC: OverviewDoc = parseOverviewDoc(overview);
 
 export function findAlgorithmDoc(slug: string): AlgorithmDoc | undefined {
   return ALGORITHM_DOCS.find((doc) => doc.slug === slug);

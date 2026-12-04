@@ -2,9 +2,7 @@
 
 import './style.css';
 import { AlgorithmFigure } from './docs/algorithmFigure';
-import { ALGORITHM_DOCS, findAlgorithmDoc } from './docs';
-import { renderMath } from './docs/math';
-import { ALGORITHM_FAMILIES, OVERVIEW_LEDE, OVERVIEW_SECTIONS } from './docs/overview';
+import { ALGORITHM_DOCS, findAlgorithmDoc, OVERVIEW_DOC } from './docs';
 import type { AlgorithmDoc, DocSection } from './docs/types';
 import { at } from './timeparam/vector';
 import { ALGORITHM_NOTES, type RatedCell, type Rating } from './view/palette';
@@ -31,12 +29,12 @@ function renderSwatch(index: number): string {
 
 function renderSections(sections: readonly DocSection[]): string {
   return sections
-    .map((section) => `<section><h2>${section.heading}</h2>${renderMath(section.body)}</section>`)
+    .map((section) => `<section><h2>${section.heading}</h2>${section.body}</section>`)
     .join('');
 }
 
 function renderList(items: readonly string[], tag: 'ul' | 'ol'): string {
-  return `<${tag}>${items.map((item) => `<li>${renderMath(item)}</li>`).join('')}</${tag}>`;
+  return `<${tag}>${items.map((item) => `<li>${item}</li>`).join('')}</${tag}>`;
 }
 
 function renderNavigation(current: AlgorithmDoc | undefined): void {
@@ -100,15 +98,15 @@ function renderAlgorithm(doc: AlgorithmDoc): void {
   getElement('doc-lede').textContent = note.plain;
   getElement('doc-intro').innerHTML =
     renderRatings(index) +
-    `<p class="doc-overview">${renderMath(doc.overview)}</p>` +
+    `<p class="doc-overview">${doc.overview}</p>` +
     renderSections(doc.sections);
   getElement('doc-steps').innerHTML = renderList(doc.steps, 'ol');
-  getElement('doc-figure-guide').innerHTML = renderMath(doc.figureGuide);
+  getElement('doc-figure-guide').innerHTML = doc.figureGuide;
   getElement('doc-details').innerHTML =
     `<section><h2>In this demo</h2>${renderList(doc.implementation, 'ul')}</section>` +
     `<div class="doc-columns"><section><h2>Strengths</h2>${renderList(doc.strengths, 'ul')}</section>` +
     `<section><h2>Weaknesses</h2>${renderList(doc.weaknesses, 'ul')}</section></div>` +
-    `<section><h2>Use it when</h2><p>${renderMath(doc.useWhen)}</p></section>` +
+    `<section><h2>Use it when</h2><p>${doc.useWhen}</p></section>` +
     `<section><h2>References</h2>${renderReferences(doc)}</section>` +
     renderNeighbors(index);
   new AlgorithmFigure(
@@ -131,8 +129,8 @@ function renderAlgorithm(doc: AlgorithmDoc): void {
 function renderOverview(): void {
   document.title = 'How each time parameterization algorithm works';
   getElement('doc-title').textContent = 'How each algorithm works';
-  getElement('doc-lede').textContent = OVERVIEW_LEDE;
-  const families = ALGORITHM_FAMILIES.map((family) => {
+  getElement('doc-lede').textContent = OVERVIEW_DOC.lede;
+  const families = OVERVIEW_DOC.families.map((family) => {
     const cards = family.shortNames.map((shortName) => {
       const index = SHORT_NAMES.indexOf(shortName);
       const note = at(ALGORITHM_NOTES, index);
@@ -140,7 +138,7 @@ function renderOverview(): void {
     });
     return `<section><h2>${family.name}</h2><p>${family.description}</p><div class="doc-cards">${cards.join('')}</div></section>`;
   });
-  getElement('doc-intro').innerHTML = renderSections(OVERVIEW_SECTIONS) + families.join('');
+  getElement('doc-intro').innerHTML = renderSections(OVERVIEW_DOC.sections) + families.join('');
   getElement('doc-figure').hidden = true;
   getElement('doc-steps-section').hidden = true;
 }
