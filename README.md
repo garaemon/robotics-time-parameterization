@@ -147,6 +147,10 @@ The page offers the following:
   remove waypoints and change the per-joint velocity, acceleration, and
   jerk limits. Every algorithm replans as you drag, and dots every 0.25 s
   along each curve show where it moves fast or slow.
+- **Algorithm pages:** `algorithm.html` explains each algorithm on its own
+  page, with the derivation, the exact steps the demo runs, and a live
+  two-joint figure against TOPP-RA. The overview page states the setup
+  that every figure shares.
 
 Run it locally:
 
@@ -156,7 +160,8 @@ npm ci
 npm run dev
 ```
 
-`npm run build` writes one self-contained `web/dist/index.html`.
+`npm run build` writes two self-contained pages, `web/dist/index.html` and
+`web/dist/algorithm.html`.
 Every push to `main` builds this file and publishes it to the `gh-pages`
 branch, which GitHub Pages serves.
 
