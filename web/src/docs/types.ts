@@ -1,4 +1,4 @@
-/** The content of one algorithm page. Text fields are HTML with $inline$ and $$display$$ TeX. */
+/** The content of the algorithm pages, rendered from Markdown to HTML with MathML formulas. */
 
 export interface Reference {
   readonly citation: string;
@@ -29,4 +29,18 @@ export interface AlgorithmDoc {
   /** What to look for in the live figures, which compare the method with TOPP-RA. */
   readonly figureGuide: string;
   readonly references: readonly Reference[];
+}
+
+export interface AlgorithmFamily {
+  readonly name: string;
+  /** Inline HTML. */
+  readonly description: string;
+  readonly shortNames: readonly string[];
+}
+
+export interface OverviewDoc {
+  /** Plain text, shown under the page title. */
+  readonly lede: string;
+  readonly sections: readonly DocSection[];
+  readonly families: readonly AlgorithmFamily[];
 }
