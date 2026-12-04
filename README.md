@@ -125,6 +125,8 @@ Things to notice:
 
 ## Web demo
 
+Try it at <https://garaemon.github.io/robotics-time-parameterization/>.
+
 `web/` holds an interactive page with TypeScript ports of the
 self-implemented algorithms. The page shows a 6-axis arm or a dual-arm
 humanoid that traces a figure-eight hand target found by IK. You can move
@@ -155,6 +157,8 @@ npm run dev
 ```
 
 `npm run build` writes one self-contained `web/dist/index.html`.
+Every push to `main` builds this file and publishes it to the `gh-pages`
+branch, which GitHub Pages serves.
 
 The TypeScript port must reproduce the Python library. A golden test
 compares durations and sampled states with
