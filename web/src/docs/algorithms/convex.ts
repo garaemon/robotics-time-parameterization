@@ -36,8 +36,9 @@ export const CONVEX_DOC: AlgorithmDoc = {
         'x_0 = \\dot s_0^2, \\;\\; x_N = 0.$$' +
         '<p>Standard solvers do not accept square roots directly. Verscheure et al. add ' +
         'helper variables $c_i \\le \\sqrt{x_i}$, written as $c_i^2 \\le x_i$, and ' +
-        '$d_i \\ge 1 / (c_i + c_{i+1})$. Both are second-order cone constraints, so the ' +
-        'program becomes a <em>second-order cone program</em> (SOCP). Interior-point ' +
+        '$d_i \\ge 1 / (c_i + c_{i+1})$, and minimize $\\sum_i 2\\Delta_i d_i$. Both ' +
+        'helper constraints are second-order cone constraints, so the program becomes a ' +
+        '<em>second-order cone program</em> (SOCP). Interior-point ' +
         'solvers handle SOCPs reliably: they return the global optimum, or a certificate ' +
         'that no motion meets the limits.</p>' +
         '<p>Torque limits are also linear in $(u, x)$, so they fit the same program. ' +
@@ -48,7 +49,11 @@ export const CONVEX_DOC: AlgorithmDoc = {
       heading: 'Same answer as TOPP-RA, at a higher price',
       body:
         '<p>With the limits enforced at both ends of every stage, the convex program and ' +
-        'TOPP-RA solve the same discretized problem, and on this page both take 6.50 s. ' +
+        'TOPP-RA target the same discretized problem, and on this page both take 6.50 s. ' +
+        'The convex program returns its exact optimum. The TOPP-RA greedy pass is not ' +
+        'exactly optimal for it, but close: here it is 3.4 microseconds slower at ' +
+        '$N = 100$ (a relative gap of $5 \\times 10^{-7}$) and 0.5 microseconds slower at ' +
+        '$N = 400$, and single $x_i$ differ by at most about $10^{-3}$. ' +
         'They differ in how much structure they use. TOPP-RA knows that a larger $x$ is ' +
         'always better and settles each stage with a two-variable linear program. ' +
         'A general solver does not know that. It optimizes all $N + 1$ speeds together, ' +
@@ -76,15 +81,31 @@ export const CONVEX_DOC: AlgorithmDoc = {
     'The Python library states the SOCP in CVXPY and solves it with Clarabel. No such ' +
       'solver runs in the browser, so the web demo solves the same program with its own ' +
       'log-barrier interior-point method.',
-    'The barrier method minimizes $\\tau T(x) - \\sum_k \\log(\\text{slack}_k)$ with damped ' +
-      'Newton steps, then multiplies the weight $\\tau$ by 20. It stops when the number of ' +
-      'constraints divided by $\\tau$ falls below $10^{-9}$ s.',
+    'The program keeps $x_0$ and $x_N$ fixed and optimizes $x_1, \\dots, x_{N-1}$. Its ' +
+      'inequalities are the acceleration limits at both ends of every stage, ' +
+      '$x_i \\le$ the velocity cap wherever that cap is finite, and $x_i \\ge 0$. ' +
+      'Inequalities that involve only the fixed $x_0$ and $x_N$ are dropped; $m$ counts ' +
+      'the rest.',
+    'For each weight $\\tau = 1, 20, 400, \\dots$ while $m / \\tau > 10^{-9}$ s, the ' +
+      'demo minimizes $\\tau T(x) - \\sum_k \\log(\\text{slack}_k)$ with Newton steps, ' +
+      'starting from the previous minimizer. The duality gap of the last round, at most ' +
+      '$m / \\tau$, bounds the time lost to the barrier.',
+    'Each Newton round stops when half the squared Newton decrement $\\lambda^2 / 2$ ' +
+      'falls below $10^{-12}$, or after 60 steps. The step length starts at 1 and halves ' +
+      'until the barrier function drops by at least $0.25\\, t \\lambda^2$ for step length ' +
+      '$t$; a point outside the feasible set counts as infinite. Below a step length of ' +
+      '$10^{-12}$ the round ends.',
     'Every term couples only $x_i$ and $x_{i+1}$, so the Newton system is tridiagonal and ' +
       'each step costs $O(N)$.',
     'A barrier method must start strictly inside the feasible set. The demo builds ' +
-      'TOPP-RA’s controllable sets, takes the greedy profile, and shrinks its inner speeds ' +
-      'until every inequality is strict. If no shrink works, for example when the start ' +
-      'speed sits on the edge of the controllable set, it returns the greedy profile.',
+      'TOPP-RA’s controllable sets and takes the greedy profile, which is feasible. It ' +
+      'then scales the inner values $x_1, \\dots, x_{N-1}$ by $1 - \\sigma$ for ' +
+      '$\\sigma = 1/2, 1/4, \\dots$ while $\\sigma > 10^{-6}$ (19 tries), keeping $x_0$ ' +
+      'and $x_N$, and takes the first candidate with every kept inequality strict.',
+    'If no candidate works, the demo returns the greedy profile unchanged. That happens ' +
+      'when the first or last stage leaves no room: for example, a start speed clipped to ' +
+      'the top of the controllable set already needs the hardest braking in stage 0, so a ' +
+      'lower $x_1$ breaks the limit. An inner $x_i = 0$ also leaves no strict interior.',
     'The same controllable sets clip a start speed that is too fast to stop in time.',
     'Only kinematic limits are modeled, although torque limits would fit the same program.',
   ],

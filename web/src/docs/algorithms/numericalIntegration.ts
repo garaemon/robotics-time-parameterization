@@ -16,8 +16,10 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
         '<p>NI works with the same $(u, x)$ constraints as TOPP-RA, along the path $q(s)$ ' +
         'with $s \\in [0, L]$. At a point $(s, x)$ of the phase plane, the limits leave an ' +
         'interval of admissible path accelerations $u_{\\min}(s, x) \\le u \\le u_{\\max}(s, x)$. ' +
-        'The maximum velocity curve (MVC) marks where that interval becomes empty; above it, ' +
-        'no acceleration keeps every joint within its limits.</p>' +
+        'The maximum velocity curve (MVC) is the largest $x$ at each $s$ that obeys the ' +
+        "velocity caps $x \\le \\dot q_{j,\\max}^2 / q_j'(s)^2$ and still leaves that " +
+        'interval nonempty. Above it, either a joint moves too fast or no acceleration keeps ' +
+        'every joint within its limits.</p>' +
         '<p>Because $dx/ds = 2u$, these bounds limit the slope of any profile. Two kinds of ' +
         'curve are extreme:</p>' +
         '$$\\frac{dx}{ds} = 2\\,u_{\\max}(s, x) \\;\\; \\text{(accelerate)}, \\qquad ' +
@@ -70,22 +72,39 @@ export const NUMERICAL_INTEGRATION_DOC: AlgorithmDoc = {
     'Convert the speeds into times with $t_{i+1} - t_i = 2\\Delta_i / (\\sqrt{x_i} + \\sqrt{x_{i+1}})$.',
   ],
   implementation: [
-    'The path is the same cubic spline as TOPP-RA and Convex, on the same grid.',
-    'Each integration step holds $u$ constant over a stage and enforces the limits at both ' +
-      'of its ends, as TOPP-RA does. The forward and backward steps are therefore exact ' +
-      'for the discretized problem rather than explicit Euler steps.',
+    'The path, grid, and start speed follow the shared setup on the overview page, as for ' +
+      'TOPP-RA and Convex.',
+    'The curves start and stop at a stage MVC $c_i$. For $i < N$, $c_i$ is the largest ' +
+      '$x_i$, within the velocity cap at $s_i$ and at least 0, for which one constant ' +
+      '$u_i$ meets the acceleration limits at $s_i$ with $x_i$ and at $s_{i+1}$ with ' +
+      '$x_i + 2\\Delta_i u_i$. The demo solves that two-variable LP exactly, as on the ' +
+      'TOPP-RA page. $c_N$ uses the limits at $s_N$ alone.',
     'The demo does not search for switch points. It starts one accelerating and one braking ' +
-      'curve at every grid point on the MVC, in addition to the start and the goal. Each ' +
-      'extra curve is also an upper bound, so it never cuts the envelope below the optimum, ' +
-      'and the true switch points, to grid resolution, are among the starts.',
-    'That brute force replaces the special-case code for singular points, at a cost: ' +
-      '$O(N^2)$ steps instead of $O(N)$. Here it takes about 3 times as long as TOPP-RA at ' +
-      '100 intervals and about 10 times as long at 400.',
-    'The MVC that starts and stops the curves is the largest $x$ at $s_i$ that still admits ' +
-      'a $u$ for the whole stage after $s_i$. A curve ends at the first grid point where it ' +
-      'rises above the MVC.',
-    'A nonzero start speed starts the first forward curve. If the robot cannot stop in ' +
-      'time from that speed, the braking curves cut the start speed down, as TOPP-RA does.',
+      'curve at every grid index $i = 0, \\dots, N$ with $0 < c_i < \\infty$, at ' +
+      '$x_i = c_i$. Two more curves start from the boundary: an accelerating one at ' +
+      '$s_0$ and a braking one at $(s_N, 0)$.',
+    'Each extra curve is also an upper bound, so it never cuts the envelope below the ' +
+      'optimum, and the true switch points, to grid resolution, are among the starts. That ' +
+      'brute force replaces the special-case code for singular points, at a cost: $O(N^2)$ ' +
+      'steps instead of $O(N)$. Here it takes about 3 times as long as TOPP-RA at 100 ' +
+      'intervals and about 10 times as long at 400.',
+    'A forward step takes the largest $u_i$ that the stage limits allow at the known ' +
+      '$x_i$, with the limits at $s_{i+1}$ applied to $x_i + 2\\Delta_i u_i$, and sets ' +
+      '$x_{i+1} = x_i + 2\\Delta_i u_i$.',
+    'A backward step knows $x_{i+1}$ but not $x_i$. It substitutes ' +
+      '$u_i = (x_{i+1} - x_i) / (2\\Delta_i)$ into every stage limit, at both ends, which ' +
+      'turns each one into a bound on $x_i$ alone, and takes the largest $x_i$ that meets ' +
+      'them all and the velocity cap at $s_i$. The largest predecessor is the one reached ' +
+      'by the hardest admissible braking. Both steps are exact for the discretized ' +
+      'problem, not Euler steps.',
+    'A curve ends, and is undefined from there on, when no $u_i$ is admissible at its ' +
+      'current $x$, or when the next value exceeds the stage MVC by more than a relative ' +
+      '$10^{-7}$.',
+    'The profile is $x_i = \\min(c_i, \\text{every curve defined at } i)$. If some grid ' +
+      'point has no curve at all, the run fails with an error.',
+    'The first forward curve starts at the start speed, capped at $c_0$. If the robot ' +
+      'cannot stop in time even from there, the braking curves cut $x_0$ further down, so ' +
+      'the path speed jumps down at $t = 0$, as with TOPP-RA’s clip.',
     'Only kinematic limits are modeled. The original also handles torque limits.',
   ],
   strengths: [

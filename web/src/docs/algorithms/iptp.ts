@@ -20,8 +20,11 @@ export const IPTP_DOC: AlgorithmDoc = {
         'differences. The velocity of segment $k$ is</p>' +
         '$$v_{k+1/2} = \\frac{q_{k+1} - q_k}{h_k},$$' +
         '<p>and the velocity it reports at waypoint $k$ is the mean ' +
-        '$\\tfrac12 (v_{k-1/2} + v_{k+1/2})$. The first and last waypoints mirror their only ' +
-        'neighbor, so their velocity is zero: the robot starts and ends at rest.</p>',
+        '$\\tfrac12 (v_{k-1/2} + v_{k+1/2})$. The first and last waypoints have only one ' +
+        'neighbor, so IPTP mirrors it: the start acts as if $q_{-1} = q_1$ with ' +
+        '$h_{-1} = h_0$, and the goal as if $q_{n+1} = q_{n-1}$ with $h_n = h_{n-1}$. The ' +
+        'two segment velocities at an end then cancel, so the robot starts and ends at ' +
+        'rest.</p>',
     },
     {
       heading: 'The parabola at each waypoint',
@@ -29,7 +32,8 @@ export const IPTP_DOC: AlgorithmDoc = {
         '<p>Three consecutive waypoints with their times define a parabola in time. ' +
         'Its second derivative is the acceleration IPTP assigns to the middle waypoint:</p>' +
         '$$a_k = \\frac{2\\,(v_{k+1/2} - v_{k-1/2})}{h_{k-1} + h_k}.$$' +
-        '<p>The name comes from this parabola. Lengthening $h_{k-1}$ or $h_k$ lowers both ' +
+        '<p>With the mirrored ends, the formula gives $a_0 = 2\\,(q_1 - q_0)/h_0^2$ and ' +
+        '$a_n = 2\\,(q_{n-1} - q_n)/h_{n-1}^2$. The name comes from this parabola. Lengthening $h_{k-1}$ or $h_k$ lowers both ' +
         'segment velocities and widens the denominator, so $|a_k|$ always shrinks. The ' +
         'method therefore only ever <em>stretches</em> time. It never shortens a segment, so ' +
         'the segment velocities, which start at the velocity limit or below it, stay ' +
@@ -54,22 +58,29 @@ export const IPTP_DOC: AlgorithmDoc = {
   steps: [
     'For each segment, set $h_k = \\max_j |q_{k+1,j} - q_{k,j}| / \\dot q_{j,\\max}$, the ' +
       'shortest duration that keeps every joint within its velocity limit.',
-    'For each joint, sweep the waypoints forward. Where $|a_k|$ exceeds the limit, lengthen ' +
-      'the segment after the waypoint: multiply its duration by 1.01 until $a_k$ fits, but ' +
-      'add at most 0.01 s per update.',
-    'Sweep the same joint backward, lengthening the segment before each offending waypoint ' +
-      'in the same way.',
-    'Repeat the sweeps over all joints until no segment changes, or for at most 100 iterations.',
-    'Set the time stamps $t_k$ from the durations, with the mean velocity and the parabola ' +
-      'acceleration at each waypoint.',
+    'For each joint, sweep forward over $k = 0, \\dots, n - 1$. Where ' +
+      '$|a_k| > \\ddot q_{j,\\max} + 0.01$, lengthen $h_k$, the segment after the waypoint: ' +
+      'multiply a copy of $h_k$ by 1.01, holding every other duration fixed, until ' +
+      '$|a_k| \\le \\ddot q_{j,\\max}$. Set $h_k$ to that value or to $h_k + 0.01$ s, ' +
+      'whichever is smaller. At $k = 0$ the mirrored copy keeps the old $h_0$ during the search.',
+    'Sweep the same joint backward over $k = n, \\dots, 1$, lengthening $h_{k-1}$, the ' +
+      'segment before the waypoint, in the same way. Both sweeps change the durations in ' +
+      'place, so later waypoints see the new values. The start is thus checked only forward, ' +
+      'the goal only backward.',
+    'One iteration runs both sweeps for every joint in turn. Stop after an iteration that ' +
+      'changes nothing, or after 100 iterations.',
+    'Set $t_k$ from the durations, and give each waypoint the mean velocity and the parabola ' +
+      'acceleration, with the mirrored ends. The start velocity is zero, but $a_0$ is not, so ' +
+      'the acceleration jumps at $t = 0$.',
   ],
   implementation: [
     'A line-by-line port of <em>iterative_time_parameterization.cpp</em> from the MoveIt 2 ' +
       'Humble branch, with its defaults: 100 iterations, at most 0.01 s added per update, ' +
       'and a tolerance of 0.01 rad/s$^2$ above the acceleration limit.',
     'MoveIt receives dense waypoints from a planner. To give IPTP the same geometry as the ' +
-      'path-based methods, the demo first samples 50 points evenly spaced along the cubic ' +
-      'spline path that TOPP-RA uses, and times those points.',
+      'path-based methods, the demo first samples 50 points at evenly spaced values of the ' +
+      'path parameter $s$ in $[0, L]$, both ends included, on the spline described in the ' +
+      'shared setup on the overview page. IPTP times those points.',
     'The demo interpolates the timed waypoints with quintic polynomials that match position, ' +
       'velocity, and acceleration at both ends of each segment, as a ROS joint trajectory ' +
       'controller does when it receives all three. The limit violations in the charts come ' +
@@ -86,10 +97,11 @@ export const IPTP_DOC: AlgorithmDoc = {
   ],
   weaknesses: [
     'Checks limits only at the waypoints. Between them, the quintic interpolation exceeds ' +
-      'the acceleration limit by 2.5 to 4 times in the demo scenarios, and the velocity ' +
-      'limit slightly.',
-    'Not time-optimal, despite the violations: here it takes longer than TOPP-RA while ' +
-      'still breaking the acceleration limit.',
+      "the acceleration limit by 2.5 to 4 times on the comparison page's 6-axis arm, and " +
+      'the velocity limit slightly.',
+    'Not time-optimal. Its speed comes from where it checks limits, not from a better ' +
+      "timing: it ignores the motion between waypoints. On this page's path it is even " +
+      'slower than TOPP-RA while still breaking the acceleration limit.',
     'Always starts and ends at rest, so it cannot continue a moving robot.',
     'The result depends on the waypoint spacing and on the sweep order.',
     'No jerk limit. The acceleration jumps at the start and swings between waypoints.',
@@ -103,9 +115,10 @@ export const IPTP_DOC: AlgorithmDoc = {
     'The joint-space curve of IPTP lies on top of TOPP-RA, because IPTP times 50 points ' +
     'sampled from the same spline. IPTP plans no path speed, so it does not appear in the ' +
     'phase plane, only TOPP-RA does. In the acceleration chart, the IPTP curve swings ' +
-    'between the waypoints and crosses the dashed limits. The largest spike for joint 1 is ' +
-    'about 2.7 rad/s$^2$ against a limit of 2, shortly before the end. Joint 2, not drawn, ' +
-    'reaches about 3 times its limit and 1.13 times its velocity limit. The total time is ' +
+    'between the waypoints and crosses the dashed limits. On Joint 1 the largest spike is ' +
+    'about 2.7 rad/s$^2$ against a limit of 2, shortly before the end. Switch to Joint 2 to ' +
+    'see the worst case: about 6.2 rad/s$^2$, roughly 3 times the limit, just after the ' +
+    'start and again just before the end, with a velocity peak about 1.13 times its limit. The total time is ' +
     'about 6.60 s, slightly longer than the 6.50 s of TOPP-RA.',
   references: [
     {

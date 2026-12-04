@@ -57,12 +57,16 @@ function renderRatings(index: number): string {
     ['When replanning', note.replan],
     ['Compute time', note.compute],
   ];
-  return `<dl class="doc-ratings">${cells
-    .map(
-      ([label, cell]) =>
-        `<div><dt>${label}</dt><dd><span class="rating rating-${cell.rating}">${RATING_MARKS[cell.rating]}</span> ${cell.text}</dd></div>`,
-    )
-    .join('')}</dl>`;
+  return (
+    `<dl class="doc-ratings">${cells
+      .map(
+        ([label, cell]) =>
+          `<div><dt>${label}</dt><dd><span class="rating rating-${cell.rating}">${RATING_MARKS[cell.rating]}</span> ${cell.text}</dd></div>`,
+      )
+      .join('')}</dl>` +
+    '<p class="hint">Ratings from the comparison page, where a 6-axis arm traces a figure eight. ' +
+    'The two-joint figures below can show different ratios.</p>'
+  );
 }
 
 function renderReferences(doc: AlgorithmDoc): string {

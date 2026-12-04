@@ -23,86 +23,154 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
         'generation takes the other road: it drops the fixed path and plans each joint ' +
         'directly in time, from its current position, velocity and acceleration to a target ' +
         'state. Berscheid and Kröger solve that problem in closed form in their ' +
-        'Ruckig library, fast enough to run in every control cycle.</p>',
+        'Ruckig library, fast enough to run in every control cycle. This demo plans the ' +
+        'same kind of motion with its own, simpler planner, described below.</p>',
     },
     {
-      heading: 'One joint: the seven-phase S-curve',
+      heading: 'One joint: changing velocity',
       body:
-        '<p>A jerk-limited joint moves in phases of constant jerk $+J$, $0$ or $-J$. ' +
-        'Within a phase the state follows a cubic in time. A change of velocity is a ramp ' +
-        'of the acceleration up to a peak, an optional hold at the peak, and a ramp back ' +
-        'to zero. From acceleration $a_0$, a velocity gain $\\Delta v$ needs the peak</p>' +
-        '$$a_p = \\sqrt{J\\,\\Delta v + a_0^2 / 2},$$' +
-        '<p>and when $a_p$ would exceed the acceleration limit, the peak is clipped and ' +
-        'the hold makes up the rest. A full move is three such pieces: speed up to a ' +
-        'cruise velocity $v_p$, cruise, then change to the target velocity. That gives up ' +
-        'to seven phases, the classic S-curve. The fastest move has the highest $v_p$ ' +
-        'whose cruise time is still not negative: higher would overshoot the target.</p>',
+        '<p>A joint has position $p$, velocity $v$ and acceleration $a$, with limits ' +
+        '$V$, $A$ and $J$ on their magnitudes. It moves in phases of constant jerk ' +
+        '$j \\in \\{+J, 0, -J\\}$. A phase of length $h$ updates the state exactly:</p>' +
+        '$$p \\mathrel{+}= v h + \\tfrac12 a h^2 + \\tfrac16 j h^3, \\quad ' +
+        'v \\mathrel{+}= a h + \\tfrac12 j h^2, \\quad a \\mathrel{+}= j h.$$' +
+        '<p>The building block brings $(v_0, a_0)$ to $(v_1, 0)$ as fast as possible. ' +
+        'First $a_0$ is clipped to $[-A, A]$. Ramping $a_0$ straight to zero would end at ' +
+        'the settled velocity $v_s = v_0 + a_0|a_0| / (2J)$. If $v_1 = v_s$, that single ' +
+        'ramp of length $|a_0|/J$ is the answer. Otherwise the direction ' +
+        '$d = \\operatorname{sign}(v_1 - v_s)$ says which way the acceleration must go, ' +
+        'and with the mirrored $\\tilde a = d\\,a_0$ and the gain $g = d\\,(v_1 - v_0)$ ' +
+        'the peak acceleration is</p>' +
+        '$$a_p = \\sqrt{J g + \\tilde a^2 / 2}.$$' +
+        '<p>The change is three phases: jerk $dJ$ for $(a_p - \\tilde a)/J$, jerk $0$ for ' +
+        'a hold $h$, and jerk $-dJ$ for $a_p/J$. When $a_p \\le A$, the hold is zero. ' +
+        'Otherwise $a_p$ is clipped to $A$ and the hold makes up the missing gain:</p>' +
+        '$$h = \\frac{g - (2A^2 - \\tilde a^2)/(2J)}{A}.$$' +
+        '<p>The mirroring covers decreases and negative $a_0$ with the same formula. It ' +
+        'also covers overshoot: when $a_0$ is so large that even ramping it to zero passes ' +
+        '$v_1$, $v_s$ lies beyond $v_1$, $d$ flips, and the acceleration ramps through ' +
+        'zero to a peak of the opposite sign. In every case $a_p > \\tilde a$, so no ' +
+        'phase has a negative length.</p>',
     },
     {
-      heading: 'Many joints, many waypoints',
+      heading: 'One joint: the fastest move to a target',
       body:
-        '<p>Each joint has its own fastest duration. The slowest joint sets the segment ' +
-        'time $T$, and every other joint picks a lower cruise velocity so that it takes ' +
-        'exactly $T$ as well. This <em>time synchronization</em> makes all joints reach ' +
-        'the waypoint at the same instant. Between waypoints, though, each joint follows ' +
-        'its own profile, so the joint-space curve is not the spline and bulges away from ' +
-        'it. Only the waypoints themselves are hit exactly.</p>' +
+        '<p>A move to position $p_f$, arriving with velocity $v_f$ and zero acceleration, ' +
+        'is built for a chosen nonzero cruise velocity $v_p$. It changes velocity from ' +
+        '$(v_0, a_0)$ to $v_p$, cruises, and changes from $v_p$ to $v_f$. With $R$ the ' +
+        'distance the two changes leave over, the cruise lasts $R / v_p$, and the move ' +
+        'is <em>valid</em> when $R$ has the sign of $v_p$, with a rounding slack of ' +
+        '$10^{-12}(1 + |R|)$. The duration is the sum of the phases, up to seven of them: the ' +
+        'classic S-curve. A $v_p$ of the opposite sign to $v_0$ makes the first change ' +
+        'pass through zero velocity, which is how a joint backs up.</p>' +
+        '<p>For each direction $\\delta = \\pm 1$, the planner tries ' +
+        '$v_p = \\delta\\,c\\,V$ for 72 fractions $c$: the eight values ' +
+        '$10^{-9}, 10^{-8}, \\dots, 10^{-2}$ and $k/64$ for $k = 1, \\dots, 64$. Among ' +
+        'the valid ones it takes the highest. If that is not $c = 1$, it bisects 60 ' +
+        'times between it and the next, invalid, sample and keeps the highest valid ' +
+        '$v_p$. A higher cruise is usually faster, but not always: when $v_0$ or $v_f$ ' +
+        'is itself fast, ramping to a different peak and back can cost more than ' +
+        'cruising at that velocity. So cruising at $v_0$ and cruising at $v_f$ are also ' +
+        'candidates, when they point in direction $\\delta$, do not exceed $V$, and give ' +
+        'a valid move. The shortest candidate wins, the first one on a tie, and then the ' +
+        'shorter of the two directions, positive first on a tie. A joint already resting ' +
+        'on a target it must reach at rest does not move. If neither direction has a ' +
+        'valid move, planning fails.</p>',
+    },
+    {
+      heading: 'Many joints: synchronization',
+      body:
+        '<p>When every joint starts and ends a segment at rest, the segment runs along ' +
+        'the straight line to the waypoint. With the distances $\\Delta_j$ of the moving ' +
+        'joints, the planner solves one move of a scalar $\\lambda$ from $0$ to $1$ under ' +
+        'the limits $\\min_j V_j/|\\Delta_j|$, $\\min_j A_j/|\\Delta_j|$ and ' +
+        '$\\min_j J_j/|\\Delta_j|$, then gives joint $j$ the same phases with the jerk ' +
+        'scaled by $\\Delta_j$. Every joint is a scaled copy of one profile, so the joints ' +
+        'finish together on the line, like Ruckig’s phase synchronization.</p>' +
+        '<p>Otherwise each joint moves on its own, and the slowest joint’s fastest ' +
+        'duration sets the segment time $T$. Every other joint must take exactly $T$. ' +
+        'Per direction, it keeps the sampled moves whose $|v_p|$ is below its fastest ' +
+        'cruise, plus the fastest move itself. If $T$ matches the fastest duration up to ' +
+        'a relative $10^{-12}$, that move is used. Otherwise the planner walks down the ' +
+        'samples from the fastest and takes the first adjacent pair, both valid, whose ' +
+        'durations bracket $T$. It bisects $|v_p|$ 60 times between them, keeps the end ' +
+        'whose duration is at most $T$, and appends a zero-jerk span to reach $T$ ' +
+        'exactly. The positive direction is searched before the negative one, so a ' +
+        'joint can also meet $T$ by moving the other way first. A $v_p$ is never zero, ' +
+        'but the tiny fractions let a joint creep for as long as it must. A joint that ' +
+        'rests on its target just holds.</p>' +
+        '<p>The sampled durations need not bracket $T$ for every joint. ' +
+        'When some joint finds no bracket, $T$ grows by 1% and the search repeats, up ' +
+        'to 200 times. Ruckig also lowers the jerk or acceleration of a profile to ' +
+        'stretch it, so from a moving state this planner can be slower than Ruckig.</p>',
+    },
+    {
+      heading: 'Passing through waypoints',
+      body:
         '<p>Stopping at every waypoint is simple but slow. Passing through needs a ' +
         'velocity for each waypoint, which plain online generation does not provide. ' +
-        'This demo takes it from TOPP-RA: at the knot $s_k$ of the spline, the TOPP-RA ' +
-        "motion has the joint velocity $v_k = q'(s_k)\\sqrt{x(s_k)}$. That velocity " +
-        'respects the velocity limit and leaves room to stop at the end, but TOPP-RA ' +
-        'ignores jerk, so the planner may have to lower it.</p>',
+        'This demo takes it from TOPP-RA, run on the spline through the waypoints with ' +
+        '100 grid intervals whatever the page setting. At the knot $s_k$ of the spline, ' +
+        "the TOPP-RA motion has the joint velocity $v_k = q'(s_k)\\sqrt{x(s_k)}$. The " +
+        'knots are grid points, so $x(s_k)$ is read straight from the profile; the code ' +
+        'interpolates linearly, which is exact there. The last waypoint gets zero.</p>' +
+        '<p>Each segment first plans the fallback: stop at the waypoint, synchronized as ' +
+        'above with up to 200 lengthenings. It then tries the end velocities ' +
+        '$c\\,v_k$ for $c = 1, 0.7, 0.5, 0.3, 0.15$ in turn, with zero end acceleration. ' +
+        'An attempt fails when the joints do not synchronize within 30 lengthenings of ' +
+        '$T$, or when $T$ would exceed the duration of the stop. A failed attempt moves ' +
+        'on to the next $c$, and when all five fail, the segment stops. The TOPP-RA ' +
+        'velocities ignore jerk, so some of them force a joint to overshoot and come ' +
+        'back; the cap on $T$ rejects those. Between waypoints each joint follows its own ' +
+        'profile, so the joint-space curve leaves the spline and meets it again only at ' +
+        'the waypoints.</p>',
     },
   ],
   steps: [
-    'Run TOPP-RA along the spline through the waypoints, and set the target velocity of each ' +
-      "inner waypoint to $v_k = q'(s_k)\\sqrt{x(s_k)}$. The last waypoint gets zero.",
-    'From the current state of every joint, plan the segment that stops at the next waypoint. ' +
-      'Its duration is the fallback.',
-    'For each scale $c$ in $1, 0.7, 0.5, 0.3, 0.15$, plan every joint to arrive at the ' +
+    'Run TOPP-RA with 100 intervals along the spline through the waypoints, and set the ' +
+      "target velocity of each inner waypoint to $v_k = q'(s_k)\\sqrt{x(s_k)}$. The last " +
+      'waypoint gets zero.',
+    'From the current state of every joint, plan the segment that stops at the next waypoint: ' +
+      'along the straight line when every joint is at rest, else synchronized to the slowest ' +
+      'joint. Its duration $T_{\\text{stop}}$ is the fallback.',
+    'For each scale $c$ in $1, 0.7, 0.5, 0.3, 0.15$, plan every joint’s fastest move to the ' +
       'waypoint with velocity $c\\,v_k$ and zero acceleration.',
     'Set $T$ to the slowest joint’s fastest time, and fit every other joint to exactly $T$ ' +
-      'by lowering its cruise velocity. When some joint cannot hit $T$, lengthen $T$ by 1% ' +
-      'and try again.',
-    'Accept the first scale whose synchronized segment is no slower than stopping. If no scale ' +
-      'qualifies, stop at the waypoint.',
-    'Start the next segment from the arrival state, and repeat until the last waypoint.',
+      'by bisecting its cruise velocity. When some joint cannot hit $T$, lengthen $T$ by 1%, ' +
+      'at most 30 times and never beyond $T_{\\text{stop}}$.',
+    'Accept the first scale that synchronizes. If none does, stop at the waypoint.',
+    'Start the next segment from the exact arrival state: the waypoint, the chosen velocity, ' +
+      'and zero acceleration. Repeat until the last waypoint.',
   ],
   implementation: [
     'Every piece is closed form, written from scratch so that the Python library and this page ' +
       'run identical code. The ruckig package itself has no browser port.',
-    'Each joint searches its cruise velocity over 72 sampled fractions of the velocity limit, ' +
-      'then refines it with 60 bisection steps. It also tries cruising at the start or the ' +
-      'target velocity, and both directions of motion.',
-    'Synchronization only lowers the cruise velocity. Ruckig also lowers the jerk or ' +
-      'acceleration of a profile to stretch it, so from a moving state this planner can be ' +
-      'slower than Ruckig.',
-    'A segment that starts and ends at rest moves along the straight line to the waypoint, ' +
-      'like Ruckig’s phase synchronization. Other segments let each joint move on its own.',
-    'Waypoint velocities come from a separate TOPP-RA run with 100 grid intervals. ' +
-      'The free Ruckig Community Version plans intermediate waypoints only through a cloud ' +
-      'API, and the commercial Ruckig Pro does it locally.',
-    'Segments are planned greedily, one at a time. A pass-through gives up after 30 ' +
-      'lengthenings of $T$, and the whole run never looks past the next waypoint.',
-    'Without a jerk limit in the problem, the jerk limit defaults to 10 times the ' +
-      'acceleration limit, in units of 1/s.',
+    'Synchronization only lowers the cruise velocity; it never lowers jerk or acceleration ' +
+      'as Ruckig does.',
+    'If even the stop fallback cannot be synchronized within 200 lengthenings of $T$, the ' +
+      'whole run fails with an error.',
+    'The free Ruckig Community Version plans intermediate waypoints only through a cloud API, ' +
+      'and the commercial Ruckig Pro does it locally. The TOPP-RA waypoint velocities stand in ' +
+      'for that feature.',
+    'Segments are planned greedily, one at a time. The run never looks past the next ' +
+      'waypoint.',
+    'The result has no path and no phase profile, because the joints do not follow a path.',
+    'A problem without a jerk limit gets 10 times the acceleration limit, in units of 1/s. ' +
+      'The figures on this page set the jerk limit to 10 explicitly.',
   ],
   strengths: [
     'Jerk stays within its limit, so the acceleration is continuous and the robot runs smoothly.',
     'Starts from any position, velocity and acceleration, so it replans while the robot moves.',
     'Fast: each segment is a handful of closed-form profiles, with no optimization solver.',
-    'Passes waypoints at speed when the jerk limit allows, so it is far quicker than stopping ' +
-      'at each one.',
+    'Passes waypoints at speed when the jerk limit allows, instead of stopping at each one.',
   ],
   weaknesses: [
     'Leaves the spline between waypoints, so the motion can swing wide of the planned path ' +
       'and of the obstacles the planner avoided.',
     'Greedy: a fast pass through one waypoint can make the next segment slower, and the ' +
       'search never trades one against the other.',
-    'Slower than TOPP-RA, about 1.5 times in the main demo, because the acceleration must ramp ' +
-      'up and down instead of jumping.',
+    'Slower than TOPP-RA, about 1.5 times on the comparison page’s 6-axis arm, because the ' +
+      'acceleration must ramp up and down instead of jumping.',
     'The waypoint velocities ignore jerk, so they are guesses that the planner often has to ' +
       'scale down or drop.',
   ],
@@ -111,15 +179,17 @@ export const JERK_LIMITED_DOC: AlgorithmDoc = {
     'waypoints, for example teleoperation or streaming targets, or as a smoothing stage after a ' +
     'time-optimal parameterization.',
   figureGuide:
-    'Jerk-limited takes 7.04 s against 6.50 s for TOPP-RA, only about 8% slower on this path. ' +
-    'In the joint-space plot, the first segment starts and ends at rest, so it runs straight to ' +
-    'the second waypoint; after that the curve bulges up to about 0.24 rad away from the spline ' +
-    'and meets it again only at the waypoints. On this path the planner stops at the second ' +
-    'waypoint, because no scaled TOPP-RA velocity there beats stopping, and passes the third at ' +
-    'full TOPP-RA velocity. The phase plane shows no jerk-limited curve, since the method plans ' +
-    'in time, not along the path. In the charts of joint 1, the acceleration ramps between the ' +
-    'dashed limits instead of jumping, and the jerk stays inside its dashed limit, while the ' +
-    'TOPP-RA jerk spikes to the edge of the chart.',
+    'Jerk-limited takes 7.04 s against 6.50 s for TOPP-RA, only about 8% slower on this ' +
+    'two-joint path; the 1.5 times of the ratings comes from the 6-axis arm. In the joint-space ' +
+    'plot, the first segment starts and ends at rest, so it runs straight to the second ' +
+    'waypoint; after that the curve bulges up to about 0.24 rad away from the spline and meets ' +
+    'it again only at the waypoints. On this path the planner stops at the second waypoint, ' +
+    'because no scaled TOPP-RA velocity there beats stopping, and passes the third at full ' +
+    'TOPP-RA velocity. The greedy choice costs time: stopping at both inner waypoints would ' +
+    'take 7.00 s. The phase plane shows no jerk-limited curve, since the method plans in time, ' +
+    'not along the path. In the charts of joint 1, the acceleration ramps between the dashed ' +
+    'limits instead of jumping, and the jerk stays inside its dashed limit, while the TOPP-RA ' +
+    'jerk spikes to the edge of the chart.',
   references: [
     {
       citation:

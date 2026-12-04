@@ -13,7 +13,8 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     {
       heading: 'A fixed shape with one free number',
       body:
-        '<p>The path $q(s)$ with $s \\in [0, L]$ is the same spline that TOPP-RA uses. A ' +
+        '<p>The path $q(s)$ with $s \\in [0, L]$ is the same spline that TOPP-RA uses, as ' +
+        'defined in the shared setup on the overview page. A ' +
         'fixed-shape time scaling sets $s(t) = L\\,\\sigma(t / T)$ for a shape $\\sigma$ ' +
         'chosen in advance and picks only the duration $T$. With $\\tau = t / T$, the joint ' +
         'velocity and acceleration are</p>' +
@@ -29,15 +30,20 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
       heading: 'The trapezoidal shape',
       body:
         '<p>The blend fraction $r \\in (0, 1/2]$ sets how much of the time is spent ' +
-        'speeding up, and the same share is spent braking. In between, the path speed ' +
-        'is constant:</p>' +
-        "$$\\sigma'(\\tau) = \\begin{cases} \\tau\\,/\\,(r(1-r)) & \\tau < r \\\\ " +
-        '1/(1-r) & r \\le \\tau \\le 1 - r \\\\ ' +
-        '(1-\\tau)\\,/\\,(r(1-r)) & \\tau > 1 - r. \\end{cases}$$' +
-        '<p>Constant path acceleration means $dx/ds = 2\\ddot s$ is constant for ' +
-        '$x = \\dot s^2$, so the profile is a trapezoid in the phase plane too: a straight ' +
-        'ramp, a flat cruise, a straight ramp down. At $r = 1/2$ the cruise vanishes and ' +
-        'the profile becomes a triangle.</p>',
+        'speeding up, and the same share is spent braking. With the peak speed ' +
+        '$c = 1/(1-r)$ and the path acceleration $a = c / r = 1/(r(1-r))$, the shape is</p>' +
+        '$$\\sigma(\\tau) = \\begin{cases} \\tfrac12 a\\,\\tau^2 & \\tau < r \\\\ ' +
+        'c\\,(\\tau - r/2) & r \\le \\tau \\le 1 - r \\\\ ' +
+        '1 - \\tfrac12 a\\,(1 - \\tau)^2 & \\tau > 1 - r, \\end{cases}$$' +
+        "<p>with $\\sigma' = a\\tau$, $c$ and $a(1 - \\tau)$ and $\\sigma'' = a$, $0$ and " +
+        '$-a$ on the three pieces. Exactly at $\\tau = r$ and $\\tau = 1 - r$, the code ' +
+        "takes the middle piece, so $\\sigma'' = 0$ there; at $\\tau = 0$ and $1$ it " +
+        'takes the blends. At $r = 1/2$ the cruise vanishes and the profile becomes a ' +
+        'triangle.</p>' +
+        '<p>Constant path acceleration $\\ddot s$ makes $\\dot s^2$ grow linearly in $s$, ' +
+        'so the path speed rises as $\\dot s = \\sqrt{2\\ddot s\\,s}$, a parabola lying on ' +
+        'its side. In the phase plane, which plots $\\dot s$, the profile is a rounded ' +
+        'rise, a flat cruise, and a mirrored fall.</p>',
     },
     {
       heading: 'Choosing the blend, and the price of corners',
@@ -62,8 +68,10 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
       'spline knot, and compute the joint velocity and acceleration for $T = 1$.',
     'Set $T(r)$ to the larger of the worst velocity ratio and the square root of the worst ' +
       'acceleration ratio.',
-    'Scan 25 values of $r$ evenly over $[0.02, 0.5]$ and keep the one with the smallest $T(r)$.',
-    'Scan 17 values within one coarse step on each side of that $r$, and keep the best.',
+    'Scan 25 values of $r$ evenly over $[0.02, 0.5]$, endpoints included, so the step is ' +
+      '$0.02$. Keep the $r_1$ with the smallest $T(r)$, the smallest $r$ on a tie.',
+    'Scan 17 evenly spaced values over $[\\max(r_1 - 0.02, 0.01),\\ \\min(r_1 + 0.02, 0.5)]$, ' +
+      'endpoints included, and keep the best in the same way.',
     'Play back $q(L\\,\\sigma(t / T))$ for $t \\in [0, T]$ with the chosen $r$ and $T$.',
   ],
   implementation: [
@@ -73,8 +81,12 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
       'consecutive waypoints; here the robot never slows down at a waypoint.',
     'The jerk limit is ignored, since the jerk of this shape is unbounded anyway.',
     'The scans need no unimodality in $r$; each candidate costs one pass over the samples.',
-    'The uniform grid has as many intervals as the path grid of the other methods, 100 on ' +
-      'this page, and limits are checked only at the samples.',
+    'The uniform $\\tau$ grid has as many intervals as the path grid of the other methods, ' +
+      '100 on this page, and limits are checked only at the samples. The knot $\\tau$ values ' +
+      'come from bisecting $\\sigma(\\tau) = s_k / L$.',
+    'A corner sample sees only one side of the acceleration step, but the uniform grid has ' +
+      'samples on both sides of every corner, so the blend side is checked one sample away.',
+    "The phase plane plots $\\dot s = L\\,\\sigma'(\\tau)/T$ at each point of the path grid.",
     'The motion always starts and ends at rest. A nonzero start velocity is ignored, so a ' +
       'replan makes the speed jump to zero.',
   ],
@@ -85,7 +97,7 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     'Follows the planned path exactly and needs only 42 cheap evaluations of $T$.',
   ],
   weaknesses: [
-    'About 1.8 times slower than TOPP-RA in the main demo, because one shape must fit the ' +
+    'About 1.8 times slower than TOPP-RA on the comparison page’s 6-axis arm, because one shape must fit the ' +
       'hardest point of the path.',
     'The acceleration jumps at the corners of the trapezoid, so the jerk is unbounded and the ' +
       'robot jolts there.',
@@ -95,10 +107,11 @@ export const TRAPEZOID_DOC: AlgorithmDoc = {
     'You want a simple, predictable motion that any controller can reproduce, and neither ' +
     'the fastest time nor bounded jerk matters, or as a baseline for the faster methods.',
   figureGuide:
-    'Trapezoid takes 8.53 s against 6.50 s for TOPP-RA, about 1.3 times as long on this path, ' +
+    'Trapezoid takes 8.53 s against 6.50 s for TOPP-RA, about 1.3 times as long on this two-joint path ' +
+    '(the 1.8 times of the ratings comes from the 6-axis arm), ' +
     'with a blend of about a quarter of the time at each end. The joint-space curve lies on the ' +
-    'same spline as TOPP-RA. In the phase plane the curve is a trapezoid: a straight ramp up, a ' +
-    'flat cruise, a straight ramp down. The cruise touches the dashed maximum velocity curve ' +
+    'same spline as TOPP-RA. In the phase plane the curve rises along a sideways parabola, ' +
+    'cruises flat, and falls the same way. The cruise touches the dashed maximum velocity curve ' +
     'in two places, where the velocity of joint 2 hits its limit, and runs below it elsewhere. ' +
     'In the joint 1 charts, the acceleration stays far inside its limits but steps at the ' +
     'corners of the trapezoid, and each step shows as a spike in the jerk chart, well beyond ' +

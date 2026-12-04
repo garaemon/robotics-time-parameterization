@@ -32,8 +32,12 @@ export const TOTG_DOC: AlgorithmDoc = {
         "On a line, $q''(s) = 0$, so each acceleration limit only bounds $u$, and the " +
         'maximum velocity curve (MVC) is the flat cap from the velocity limits:</p>' +
         "$$x \\le \\min_j \\frac{\\dot q_{j,\\max}^2}{q_j'(s)^2}.$$" +
-        "<p>On an arc, $q''$ has the constant length $1/r$ and points to the center, so the " +
-        'acceleration limits also cap $x$, roughly as $\\ddot q_{j,\\max} r$. The MVC dips ' +
+        "<p>On an arc, $q'' = n / r$, where $n$ is the unit normal toward the center, so the " +
+        "acceleration limits also cap $x$. Where the tangent component $q_j'$ of joint $j$ " +
+        'vanishes, the $u$ term drops out and that joint alone gives ' +
+        '$x \\le \\ddot q_{j,\\max} r / |n_j|$, which is $\\ddot q_{j,\\max} r$ for the ' +
+        'two-joint arm on this page. Elsewhere the cap comes from the same exact two-variable ' +
+        'LP as on the TOPP-RA page. The MVC dips ' +
         'at every arc, and the tighter the arc, the deeper the dip. Where a line meets an ' +
         "arc, $q''$ jumps, so the MVC jumps too.</p>",
     },
@@ -64,14 +68,29 @@ export const TOTG_DOC: AlgorithmDoc = {
     'Take the lower envelope as the profile and convert it into times.',
   ],
   implementation: [
-    'The blend follows the paper: arcs tangent to both lines, within the maximum deviation ' +
-      '$\\delta = 0.1$ rad of each waypoint, measured in joint space. MoveIt’s default ' +
-      'path tolerance is also 0.1.',
-    'The timing reuses this demo’s NI: curves start from every grid point on the MVC ' +
-      'instead of from exactly located switch points.',
-    'The grid includes every boundary between a line and an arc, and each line or arc ' +
-      'gets at least 8 intervals. A tight arc can be far shorter than one uniform interval, ' +
-      'and with only one or two intervals the integration fails on the turning tangent.',
+    'TOTG receives the raw waypoints and builds its own path; it ignores the spline of the ' +
+      'shared setup. IPTP and ISP, by contrast, receive 50 points sampled along the spline.',
+    'For waypoint $q_i$, let $d_{\\text{in}}$ and $d_{\\text{out}}$ be the unit directions ' +
+      'of the lines into and out of it, with $\\cos\\alpha = d_{\\text{in}} \\cdot ' +
+      'd_{\\text{out}}$. A corner with $\\cos\\alpha > 1 - 10^{-9}$ gets no arc, and the ' +
+      'line runs straight through it. A corner with $\\cos\\alpha < -1 + 10^{-9}$, a ' +
+      'full reversal, cannot be blended, and the run fails with an error.',
+    'Otherwise the arc uses $\\ell$ and $r$ from above, with $\\delta = 0.1$ rad in ' +
+      'joint space; MoveIt’s default path tolerance is also 0.1. Its center is ' +
+      '$c = q_i + \\frac{r}{\\cos(\\alpha/2)} \\frac{d_{\\text{out}} - d_{\\text{in}}}' +
+      '{|d_{\\text{out}} - d_{\\text{in}}|}$, and it starts at ' +
+      '$p = q_i - \\ell\\, d_{\\text{in}}$.',
+    'With $e_x = (p - c) / r$ and $e_y = d_{\\text{in}}$, the arc is ' +
+      '$q(\\sigma) = c + r(\\cos(\\sigma / r)\\, e_x + \\sin(\\sigma / r)\\, e_y)$ for ' +
+      '$\\sigma \\in [0, r\\alpha]$. Straight lines join $q_0$, the arc starts and ends, ' +
+      "and $q_n$. Both kinds of piece have $|q'| = 1$, so $s$ is true arc length.",
+    'The grid follows the shared setup on the overview page, on this path: $N = 100$ ' +
+      'uniform intervals over its own length $L$, merged with every line-arc boundary, and ' +
+      'at least 8 intervals for each short piece. Without that minimum, an arc far shorter ' +
+      'than one uniform interval gets one or two intervals, and the integration fails on ' +
+      'the turning tangent.',
+    'The timing reuses this demo’s NI, described on its page: curves start from every grid ' +
+      'point on the MVC instead of from exactly located switch points.',
     'Limits hold at the grid points, so on an arc the acceleration can exceed its limit by ' +
       'a fraction of a percent between them.',
     'Like MoveIt, it assumes the robot starts at rest and ignores the current velocity. ' +
@@ -81,7 +100,8 @@ export const TOTG_DOC: AlgorithmDoc = {
   strengths: [
     'Time-optimal on its own path, and here even faster than TOPP-RA on the spline, ' +
       'because cutting the corners makes the path shorter.',
-    'Robust: lines and arcs keep the phase plane simple, so the switch points can be found analytically.',
+    'Robust: lines and arcs keep the phase plane simple, so the original finds its switch ' +
+      'points analytically. This demo skips that search and uses the brute-force grid NI.',
     'Fast, and the default in MoveIt 2, so it is tested on many robots.',
     'The maximum deviation $\\delta$ gives direct control over how far the motion may ' +
       'stray from the waypoints.',

@@ -13,7 +13,8 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
     {
       heading: 'A fixed shape with one free number',
       body:
-        '<p>The path $q(s)$ with $s \\in [0, L]$ is the same spline that TOPP-RA uses. ' +
+        '<p>The path $q(s)$ with $s \\in [0, L]$ is the same spline that TOPP-RA uses, ' +
+        'as defined in the shared setup on the overview page. ' +
         'Instead of searching for the best timing, a fixed-shape time scaling sets</p>' +
         '$$s(t) = L\\,\\sigma(t / T), \\qquad \\sigma(0) = 0,\\ \\sigma(1) = 1,$$' +
         '<p>for a shape $\\sigma$ chosen in advance, and only picks the duration $T$. ' +
@@ -22,8 +23,13 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
         "$$\\dot s = \\frac{L\\,\\sigma'(\\tau)}{T}, \\qquad " +
         "\\ddot s = \\frac{L\\,\\sigma''(\\tau)}{T^2}, \\qquad " +
         "s^{(3)} = \\frac{L\\,\\sigma'''(\\tau)}{T^3}.$$" +
-        '<p>Through the chain rule, the joint velocity, acceleration and jerk scale as ' +
-        '$1/T$, $1/T^2$ and $1/T^3$ at every point of the motion.</p>',
+        '<p>The chain rule gives the joint velocity, acceleration and jerk, where primes ' +
+        'are derivatives along the path and $q^{(3)}$ is the jerk in time:</p>' +
+        "$$\\dot q = q'\\,\\dot s, \\qquad \\ddot q = q'\\,\\ddot s + q''\\,\\dot s^2, " +
+        "\\qquad q^{(3)} = q'\\,s^{(3)} + 3\\,q''\\,\\dot s\\,\\ddot s + q'''\\,\\dot s^3.$$" +
+        '<p>Every term of $\\dot q$ carries one factor $1/T$, every term of $\\ddot q$ two, ' +
+        'and every term of $q^{(3)}$ three. So at each $\\tau$, the joint velocity, ' +
+        'acceleration and jerk scale exactly as $1/T$, $1/T^2$ and $1/T^3$.</p>',
     },
     {
       heading: 'The minimum-jerk shape',
@@ -57,8 +63,8 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
   ],
   steps: [
     'Fit the spline through the waypoints and measure its length $L$.',
-    'Sample $\\tau$ on a uniform grid in $[0, 1]$, and add the $\\tau$ at which the motion ' +
-      'reaches each spline knot.',
+    'Sample $\\tau$ at $N + 1$ evenly spaced points of $[0, 1]$, and add the $\\tau$ at which ' +
+      'the motion reaches each spline knot, found by bisecting $\\sigma(\\tau) = s_k / L$.',
     'At each sample, compute the joint velocity, acceleration and jerk for $T = 1$.',
     'Divide them by the limits and take the maximum of the ratio, its square root and its ' +
       'cube root. That maximum is $T$.',
@@ -67,15 +73,20 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
   implementation: [
     'The path is the cubic spline by chord length that TOPP-RA uses, so both trace the same ' +
       'curve in joint space.',
-    'The uniform grid has as many intervals as the path grid of the other methods, 100 on ' +
-      'this page. The knot times are found by bisection on $\\sigma$, because the ' +
-      "acceleration of a cubic spline peaks at its knots, where $q''$ is largest.",
+    'The uniform $\\tau$ grid has as many intervals $N$ as the path grid of the other ' +
+      "methods, 100 on this page. The knots are added because $q''$ of a cubic spline is " +
+      'linear between knots, so its extremes sit at the knots, which a coarse $\\tau$ grid ' +
+      'can step over at high path speed. The joint acceleration also depends on ' +
+      "$q'\\,\\ddot s$, so this is a heuristic, not a guarantee.",
+    'The spline rejects repeated consecutive waypoints, so $L > 0$ and $\\tau = s / L$ is ' +
+      'always defined.',
     'Limits are checked only at the samples, so a tiny overshoot between samples is possible.',
     'The jerk limit is enforced when the problem sets one. Without one, only velocity and ' +
       'acceleration decide $T$.',
     'The motion always starts and ends at rest. A nonzero start velocity is ignored, so a ' +
       'replan makes the speed jump to zero.',
-    'The phase profile shown in the phase plane is $\\dot s^2$ on the TOPP-RA path grid.',
+    "The phase plane plots $\\dot s = L\\,\\sigma'(\\tau)/T$ at each point $s$ of the path " +
+      'grid, with $\\tau$ found by bisecting $\\sigma(\\tau) = s / L$.',
   ],
   strengths: [
     'The smoothest motion here: velocity, acceleration and jerk are all continuous and bounded.',
@@ -84,7 +95,7 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
     'Follows the planned path exactly, unlike per-joint jerk-limited profiles.',
   ],
   weaknesses: [
-    'The slowest method, about 3 times slower than TOPP-RA in the main demo.',
+    'The slowest method, about 3 times slower than TOPP-RA on the comparison page’s 6-axis arm.',
     'The hardest point of the path sets the pace for the whole motion.',
     'Rest-to-rest only: it cannot continue a moving start state.',
     'Minimum-jerk only along a straight line; on a curved path the joint jerk is not optimal.',
@@ -93,7 +104,8 @@ export const MIN_JERK_DOC: AlgorithmDoc = {
     'You want the gentlest possible motion and time is cheap, for example to move a fragile ' +
     'or liquid payload, to mimic human reaching, or as a simple baseline to compare against.',
   figureGuide:
-    'Min-jerk takes 12.07 s against 6.50 s for TOPP-RA, about 1.9 times as long on this path. ' +
+    'Min-jerk takes 12.07 s against 6.50 s for TOPP-RA, about 1.9 times as long on this two-joint path; the 3 times of the ' +
+    'ratings comes from the 6-axis arm. ' +
     'The joint-space curve lies on the same spline as TOPP-RA, and its dots crowd near both ends ' +
     'and spread out in the middle. In the phase plane the curve is one smooth hump that touches ' +
     'the dashed maximum velocity curve once, near the middle of the path, where the velocity ' +
