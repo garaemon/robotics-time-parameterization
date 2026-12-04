@@ -133,7 +133,7 @@ export const ALGORITHM_NOTES: readonly AlgorithmNote[] = [
     shortName: 'Jerk-limited',
     fullName: 'Jerk-limited S-curves through waypoints (Ruckig-style)',
     plain:
-      'Also limits jerk, so the motion is smooth and gentle. It passes through each waypoint at TOPP-RA speed when the jerk limit allows.',
+      'Also limits jerk, so the motion is smooth and gentle. It keeps moving through a waypoint at the TOPP-RA speed or a fraction of it, and stops there when neither is reachable.',
     detail:
       'Plans S-shaped velocity profiles with bounded jerk from any state to any velocity, like Ruckig. The free Ruckig plans waypoints only through a cloud API, so this one borrows the TOPP-RA velocity at each waypoint, and lowers it or stops where the jerk limit cannot reach it.',
     restOnly: false,

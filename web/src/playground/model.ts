@@ -1,7 +1,7 @@
 /** Waypoint editing and algorithm runs for the two-joint playground. */
 
 import type { KinematicLimits, TimeParameterizer } from '../timeparam/problem';
-import type { JointState } from '../timeparam/trajectory';
+import type { JointState, PhaseProfile } from '../timeparam/trajectory';
 import {
   addVectors,
   at,
@@ -47,6 +47,8 @@ export interface PlaygroundRun {
   readonly computationTime: number;
   readonly samples: readonly TimedState[];
   readonly error?: string;
+  /** Path speed along the path, for the algorithms that plan one. */
+  readonly phaseProfile?: PhaseProfile;
 }
 
 /** Returns the parameter in [0, 1] of the point on segment [start, end] closest to `point`. */
@@ -127,6 +129,7 @@ function runAlgorithm(
       duration: trajectory.duration,
       computationTime: result.computationTime,
       samples,
+      phaseProfile: result.phaseProfile,
     };
   } catch (error) {
     return {

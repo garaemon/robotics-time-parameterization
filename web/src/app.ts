@@ -17,6 +17,7 @@ import { createWorkerPlanner } from './scenario/workerPlanner';
 import { buildAlgorithms } from './timeparam';
 import { at } from './timeparam/vector';
 import { drawPhasePlane, renderBarChart, TimeChart, type BarChartSpec } from './view/charts';
+import { ALGORITHM_SLUGS, buildAlgorithmPageUrl } from './docs/slugs';
 import { ALGORITHM_NOTES, type RatedCell, type Rating } from './view/palette';
 import { getSeriesVariable, readTheme, watchTheme } from './view/theme';
 import { SceneView, type HandTrace, type ViewMode } from './view/sceneView';
@@ -70,6 +71,11 @@ function shiftTarget(settings: FigureEightSettings): FigureEightSettings {
 
 function pickBetween(lower: number, upper: number): number {
   return lower + Math.random() * (upper - lower);
+}
+
+/** Returns a link to the explanation page of the algorithm at `index`. */
+function linkToPage(text: string, index: number): string {
+  return `<a href="${buildAlgorithmPageUrl(at(ALGORITHM_SLUGS, index))}">${text}</a>`;
 }
 
 export class App {
@@ -722,7 +728,7 @@ export class App {
       '<th>Teleoperation</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
-        `<tr><th scope="row"><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${note.shortName}</th>` +
+        `<tr><th scope="row"><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${linkToPage(note.shortName, index)}</th>` +
         `<td class="plain">${note.plain}</td>${cell(note.speed)}${cell(note.smoothness)}` +
         `${cell(note.limits)}${cell(note.replan)}${cell(note.compute)}${cell(note.teleoperation)}</tr>`,
     );
@@ -733,8 +739,8 @@ export class App {
     const header = '<tr><th>Short name</th><th>Full name</th><th>How it works</th></tr>';
     const rows = ALGORITHM_NOTES.map(
       (note, index) =>
-        `<tr><td><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${note.shortName}</td>` +
-        `<td>${note.fullName}</td><td>${note.detail}</td></tr>`,
+        `<tr><td><span class="swatch" style="background:${getSeriesVariable(index)}"></span> ${linkToPage(note.shortName, index)}</td>` +
+        `<td>${note.fullName}</td><td>${note.detail} ${linkToPage('How it works →', index)}</td></tr>`,
     );
     getElement('notes').innerHTML = header + rows.join('');
   }
