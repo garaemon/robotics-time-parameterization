@@ -162,7 +162,7 @@ npm run dev
 
 `npm run build` writes two self-contained pages, `web/dist/index.html` and
 `web/dist/algorithm.html`.
-Every push to `main` builds this file and publishes it to the `gh-pages`
+Every push to `main` builds these files and publishes them to the `gh-pages`
 branch, which GitHub Pages serves.
 
 The TypeScript port must reproduce the Python library. A golden test
