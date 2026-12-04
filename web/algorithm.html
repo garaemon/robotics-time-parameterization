@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>How each time parameterization algorithm works</title>
+  </head>
+  <body>
+    <header class="page-header doc-header">
+      <a class="back-link" href="./index.html">← Back to the side-by-side comparison</a>
+      <h1 id="doc-title"></h1>
+      <p class="lede" id="doc-lede"></p>
+    </header>
+    <div class="layout doc-layout">
+      <nav class="panel doc-nav" aria-label="Algorithms">
+        <ul id="doc-nav"></ul>
+      </nav>
+      <main class="doc-main">
+        <div id="doc-intro"></div>
+        <section id="doc-steps-section">
+          <h2>The algorithm, step by step</h2>
+          <div id="doc-steps"></div>
+        </section>
+        <section id="doc-figure" class="doc-figure">
+          <h2>See it run</h2>
+          <p class="section-hint">
+            The colored curve is this algorithm and the gray one is TOPP-RA, the time-optimal
+            reference, on a two-joint robot with velocity 1 rad/s, acceleration 2 rad/s², and jerk
+            10 rad/s³ per joint. Drag the white waypoints, click to add one, or double-click to
+            remove one; both algorithms replan at once. Dots along each curve are 0.25 s apart.
+          </p>
+          <p id="doc-figure-guide"></p>
+          <div class="doc-figure-grid">
+            <figure>
+              <figcaption><strong>Joint space</strong>: joint 1 across, joint 2 up.</figcaption>
+              <div class="doc-canvas-box"><canvas id="figure-canvas"></canvas></div>
+              <div class="playback">
+                <span id="figure-time">0.00 s</span>
+                <button id="figure-reset" type="button" class="secondary">Reset waypoints</button>
+              </div>
+            </figure>
+            <figure>
+              <figcaption>
+                <strong>Phase plane</strong>: path speed (solid) under the maximum velocity curve
+                (dashed).
+              </figcaption>
+              <canvas id="figure-phase-plane"></canvas>
+              <p id="figure-phase-note" class="hint" hidden>
+                This algorithm times the waypoints directly and has no path speed, so only TOPP-RA
+                appears here.
+              </p>
+            </figure>
+          </div>
+          <div class="charts-header">
+            <h3>Joint profiles</h3>
+            <label class="select"
+              >Joint
+              <select id="figure-joint">
+                <option value="0">Joint 1</option>
+                <option value="1">Joint 2</option>
+              </select></label
+            >
+          </div>
+          <div class="chart-grid">
+            <figure>
+              <figcaption><strong>Velocity</strong> against the dashed limits.</figcaption>
+              <div id="figure-velocity"></div>
+            </figure>
+            <figure>
+              <figcaption><strong>Acceleration</strong> against the dashed limits.</figcaption>
+              <div id="figure-acceleration"></div>
+            </figure>
+            <figure>
+              <figcaption><strong>Jerk</strong>, cut off at 3x the limit.</figcaption>
+              <div id="figure-jerk"></div>
+            </figure>
+          </div>
+        </section>
+        <div id="doc-details"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/algorithmPage.ts"></script>
+  </body>
+</html>
