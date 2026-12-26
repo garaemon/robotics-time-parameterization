@@ -6,16 +6,15 @@ import { renderBarChart, TimeChart } from '../view/charts';
 import { ALGORITHM_NOTES } from '../view/palette';
 import { getSeriesVariable, readTheme, watchTheme } from '../view/theme';
 import { JointSpaceView } from './jointSpaceView';
+import { buildProfileChartData } from './profileCharts';
 import {
   computePeakUsage,
   DEFAULT_PLAYGROUND_LIMITS,
   DEFAULT_PLAYGROUND_WAYPOINTS,
   insertWaypoint,
   moveWaypoint,
-  PLAYGROUND_SAMPLE_RATE,
   removeWaypoint,
   runPlayground,
-  sampleRun,
   type PlaygroundLimits,
   type PlaygroundRun,
 } from './model';
@@ -155,56 +154,19 @@ export class Playground {
   }
 
   private refreshCharts(): void {
-    const joint = Number(getElement<HTMLSelectElement>('playground-joint').value);
-    const endTime = this.computeEndTime();
-    const count = Math.max(1, Math.ceil(endTime * PLAYGROUND_SAMPLE_RATE));
-    const times = Array.from({ length: count + 1 }, (_, index) => (index / count) * endTime);
     const theme = readTheme();
-    const states = this.runs.map((run) => times.map((time) => sampleRun(run, time)));
-    const series = (pick: (runIndex: number, timeIndex: number) => number | null) =>
-      this.runs.map((_, runIndex) => ({
-        label: at(SHORT_NAMES, runIndex),
-        color: at(theme.series, runIndex),
-        values: times.map((__, timeIndex) => pick(runIndex, timeIndex)),
-      }));
-    const readAcceleration = (runIndex: number, timeIndex: number): number | null => {
-      const state = states[runIndex]?.[timeIndex];
-      const ended = state !== undefined && times[timeIndex]! > at(this.runs, runIndex).duration;
-      return state === undefined || ended ? 0 : at(state.acceleration, joint);
-    };
-    const velocityLimit = at(this.limits.velocity, joint);
-    const accelerationLimit = at(this.limits.acceleration, joint);
-    const jerkLimit = at(this.limits.jerk, joint);
-    const timeStep = endTime / count;
-    this.charts.velocity.setData({
-      times,
-      series: series((runIndex, timeIndex) => {
-        const state = states[runIndex]?.[timeIndex];
-        return state === undefined ? null : at(state.velocity, joint);
-      }),
-      limit: velocityLimit,
-      range: 1.25 * velocityLimit,
-    });
-    this.charts.acceleration.setData({
-      times,
-      series: series(readAcceleration),
-      limit: accelerationLimit,
-      range: 1.6 * accelerationLimit,
-    });
-    this.charts.jerk.setData({
-      times,
-      series: series((runIndex, timeIndex) => {
-        const current = readAcceleration(runIndex, timeIndex);
-        const previous = timeIndex === 0 ? null : readAcceleration(runIndex, timeIndex - 1);
-        if (current === null || previous === null) {
-          return null;
-        }
-        const jerk = (current - previous) / timeStep;
-        return Math.max(-3 * jerkLimit, Math.min(3 * jerkLimit, jerk));
-      }),
-      limit: jerkLimit,
-      range: 3.2 * jerkLimit,
-    });
+    const entries = this.runs.map((run, index) => ({
+      label: at(SHORT_NAMES, index),
+      color: at(theme.series, index),
+      run,
+    }));
+    const joint = Number(getElement<HTMLSelectElement>('playground-joint').value);
+    // Hidden runs stay in the data so that toggling them needs no rebuild,
+    // but they must not stretch the time axis.
+    const data = buildProfileChartData(entries, this.limits, joint, this.computeEndTime());
+    this.charts.velocity.setData(data.velocity);
+    this.charts.acceleration.setData(data.acceleration);
+    this.charts.jerk.setData(data.jerk);
     this.visible.forEach((visible, index) =>
       Object.values(this.charts).forEach((chart) => chart.setSeriesVisible(index, visible)),
     );

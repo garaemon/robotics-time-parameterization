@@ -124,4 +124,12 @@ describe('running every algorithm', () => {
 
     expect(sampleRun(run, run.duration + 5)).toBe(run.samples.at(-1));
   });
+
+  it('should keep the phase profile of a path-based algorithm', () => {
+    expect(runs[0]!.phaseProfile?.grid.length).toBeGreaterThan(100);
+  });
+
+  it('should have no phase profile for a waypoint method', () => {
+    expect(runs.find((run) => run.name === 'IPTP')!.phaseProfile).toBeUndefined();
+  });
 });
