@@ -82,5 +82,8 @@ jobs:
       - name: Export locked dependencies
         run: uv export --frozen --no-dev --no-emit-project -o requirements.txt
 
+      # CVE-2026-137940 (pillow, via matplotlib) has no fixed release yet. It only
+      # affects ImageMath, which this project does not use. Drop the ignore once
+      # a patched pillow is released.
       - name: pip-audit
-        run: uvx pip-audit -r requirements.txt
+        run: uvx pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
